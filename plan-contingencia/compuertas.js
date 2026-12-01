@@ -407,11 +407,6 @@ function pcDetalle(c) {
         '<span class="pc-estado ' + (abre ? 'ok' : 'no') + '">EN ROJO: ' + (abre ? 'SE ABRE' : 'SE CIERRA') + '</span></div>' +
         '</div>';
 
-    if (c.actualizado_por) {
-        html += '<p class="pc-nota">Último cambio: ' + pcEscape(c.actualizado_por) +
-            (c.actualizado_en ? ' · ' + pcEscape(pcFecha(c.actualizado_en)) : '') + '</p>';
-    }
-
     // Aviso de si está en el mapa o no
     if (c.lat && c.lon) {
         html += '<p class="pc-nota" style="color:#0ea5e9;font-weight:700;"><i class="fas fa-map-marker-alt"></i> Ubicada en el mapa</p>';
@@ -426,6 +421,7 @@ function pcDetalle(c) {
     }
 
     html += '<div class="pc-lista" id="pc-lista">';
+    html += '<h4 class="pc-responsables-titulo">Responsables</h4>';
     if (!contactos.length) {
         html += '<p class="pc-vacio">Sin responsables registrados.</p>';
     }
@@ -465,11 +461,13 @@ function pcDetalle(c) {
     const btnVolverTop = caja.querySelector('#pc-volver-top');
     if (btnVolverTop) {
         btnVolverTop.addEventListener('click', () => {
-            if (pcEscPie) {
-                pcEscQuitarPie(); // Si estamos eligiendo responsables, vuelve a la lista
-            } else {
-                pcCerrarDetalle(); // Si estamos en la vista principal, cierra el panel
-            }
+            if (caja.classList.contains('pc-asignando')) {
+    pcAsignando = false;
+    pcPintarPie(c, caja);
+    caja.querySelector('#pc-add-persona')?.focus();
+} else {
+    pcCerrarDetalle();
+}
         });
     }
 }
@@ -479,31 +477,33 @@ function pcPintarPie(c, caja) {
     const pie = caja.querySelector('#pc-pie');
     if (!pie) return;
     pcEscQuitarPie();
+    caja.classList.remove('pc-asignando');
 
     let h = '';
-    const tieneUbicacion = c.lat && c.lon;
+const tieneUbicacion = c.lat && c.lon;
+const puedeAdministrar = pcPuedeAdministrar();
 
-    if (pcPuedeAdministrar()) {
-        if (tieneUbicacion) {
-            h += '<div style="display:flex; gap:8px; margin-bottom:8px;">' +
-                 '<button type="button" class="pc-btn-add" id="pc-ubicar-mapa" style="flex:1; border-color:#bae6fd;background:#f0f9ff;color:#0284c7;margin:0;">' +
-                 '<i class="fas fa-map-marker-alt"></i> Editar ubicación</button>' +
-                 '<button type="button" class="pc-btn-add" id="pc-eliminar-mapa" style="flex:1; border-color:#fecaca;background:#fef2f2;color:#b91c1c;margin:0;">' +
-                 '<i class="fas fa-trash"></i> Quitar del mapa</button>' +
-                 '</div>';
-        } else {
-            h += '<button type="button" class="pc-btn-add" id="pc-ubicar-mapa" style="border-color:#bae6fd;background:#f0f9ff;color:#0284c7;margin-bottom:8px;">' +
-                 '<i class="fas fa-map-marker-alt"></i> Ubicar en el mapa</button>';
-        }
+if (puedeAdministrar && pcTablaContactos) {
+    h += '<button type="button" class="pc-btn-add" id="pc-add-persona">' +
+        '<i class="fas fa-user-plus" aria-hidden="true"></i> Añadir responsable</button>';
+}
+
+if (puedeAdministrar) {
+    h += '<div class="pc-mapa-acciones">';
+
+    h += '<button type="button" class="pc-btn-add" id="pc-ubicar-mapa">' +
+        (tieneUbicacion ? 'Editar ubicación' : 'Ubicar en el mapa') +
+        '</button>';
+
+    if (tieneUbicacion) {
+        h += '<button type="button" class="pc-btn-add" id="pc-eliminar-mapa">' +
+            'Quitar del mapa</button>';
     }
 
-    if (pcPuedeAdministrar() && pcTablaContactos) {
-        h += '<button type="button" class="pc-btn-add" id="pc-add-persona">' +
-            '<i class="fas fa-user-plus"></i> Añadir responsable</button>';
-    }
+    h += '</div>';
+}
 
-    // NOTA: Aquí se eliminó el botón de "Volver" porque ya está la flecha arriba
-    pie.innerHTML = h;
+pie.innerHTML = h;
 
     const ubicar = pie.querySelector('#pc-ubicar-mapa');
     if (ubicar) ubicar.addEventListener('click', () => pcFormUbicacion(c, caja));
@@ -584,6 +584,7 @@ function pcFormularioResponsable(c, caja) {
     const pie = caja.querySelector('#pc-pie');
     if (!pie) return;
     pcAsignando = true;
+    caja.classList.add('pc-asignando');
 
     const admin = PC_ADMINISTRACIONES.find(a => a.id === c.administracion);
     const personas = pcPersonasDe(c.administracion);
@@ -593,8 +594,11 @@ function pcFormularioResponsable(c, caja) {
 
     // NOTA: Se eliminó el texto descriptivo y la barra de búsqueda
     let h = '<div class="pc-picker">' +
-        '<p class="pc-form-titulo" style="font-size:.9rem;margin:0">' +
-        '<i class="fas fa-users" style="color:#0e7490"></i> Asignar responsable</p>';
+    '<p class="pc-form-titulo">' +
+    '<span>Asignar responsable</span>' +
+    '<button type="button" class="pc-cerrar-directorio" ' +
+    'aria-label="Cerrar directorio">×</button>' +
+    '</p>';
 
     if (pcMensajeAsignar) {
         h += '<div class="pc-aviso">' + pcEscape(pcMensajeAsignar) + '</div>';
@@ -625,6 +629,11 @@ function pcFormularioResponsable(c, caja) {
     h += '</div>';
 
     pie.innerHTML = h;
+    pie.querySelector('.pc-cerrar-directorio').addEventListener('click', () => {
+    pcAsignando = false;
+    pcPintarPie(c, caja);
+    caja.querySelector('#pc-add-persona')?.focus();
+});
 
     pie.querySelectorAll('[data-asignar]').forEach(b => {
         b.addEventListener('click', () => {
@@ -635,9 +644,10 @@ function pcFormularioResponsable(c, caja) {
 
     // Al presionar ESC (o la flecha de arriba), vuelve a pintar el pie original
     pcEscPonerPie(() => {
-        pcAsignando = false;
-        pcPintarPie(c, caja);
-    });
+    pcAsignando = false;
+    pcPintarPie(c, caja);
+    caja.querySelector('#pc-add-persona')?.focus();
+});
 }
 
 /* Alta manual para gente que todavía no está en el directorio.
@@ -675,7 +685,11 @@ function pcFormularioManual(c, caja) {
 
 function pcCerrarDetalle() {
     const caja = document.getElementById('pc-detalle');
-    if (caja) { caja.style.display = 'none'; caja.innerHTML = ''; }
+    if (caja) {
+    caja.classList.remove('pc-asignando');
+    caja.style.display = 'none';
+    caja.innerHTML = '';
+}
     pcEscQuitarPie();
     if (pcEscDetalle) { pcEscDetalle(); pcEscDetalle = null; }
     pcAsignando = false;

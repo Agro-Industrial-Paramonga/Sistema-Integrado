@@ -613,6 +613,625 @@
             flex-direction: row; /* Ahora es horizontal */
             gap: 6px;
         }
+        /* Diseño del panel de Compuertas */
+#pc-panel {
+    background: rgba(15, 23, 42, .62);
+}
+
+#pc-panel .pc-shell {
+    box-sizing: border-box;
+    max-width: 820px;
+    padding: 18px;
+    background: #f5f7f9;
+    border: 1px solid #dae2e8;
+    box-shadow: 0 16px 48px rgba(15, 23, 42, .18);
+}
+
+#pc-panel .pc-head h1 {
+    font-size: 1.25rem;
+    color: #172b3a;
+}
+
+#pc-panel .pc-tabs {
+    gap: 6px;
+    margin: 14px 0 0;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #dae2e8;
+}
+
+#pc-panel .pc-tab {
+    background: transparent;
+    border-color: transparent;
+    border-radius: 8px;
+    color: #4e6372;
+    font-weight: 600;
+}
+
+#pc-panel .pc-tab.activo {
+    background: #eaf0f4;
+    border-color: #dae2e8;
+    color: #172b3a;
+}
+
+#pc-panel .pc-admin-row {
+    margin: 14px 0 4px;
+}
+
+#pc-panel #pc-admin {
+    font-size: 1.15rem;
+    color: #172b3a;
+}
+
+#pc-panel #pc-sub {
+    margin-bottom: 14px;
+    color: #4e6372;
+}
+
+#pc-panel .pc-cerrar,
+#pc-panel .pc-btn-nuevo {
+    min-height: 36px;
+    border-color: #dae2e8;
+    border-radius: 8px;
+    background: #fff;
+    color: #172b3a;
+    font-weight: 600;
+}
+
+#pc-panel #pc-add-compuerta {
+    border-color: #164b60;
+    background: #164b60;
+    color: #fff;
+}
+
+#pc-panel #pc-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+
+#pc-panel .pc-card {
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    column-gap: 12px;
+    row-gap: 3px;
+    align-content: center;
+    align-items: start;
+    min-height: 90px;
+    padding: 10px 38px 10px 12px;
+    border: 1px solid #dae2e8;
+    border-radius: 10px;
+    box-shadow: none;
+    text-align: left;
+}
+
+#pc-panel .pc-card.solo-lectura {
+    padding-right: 12px;
+}
+
+#pc-panel .pc-gate {
+    grid-column: 1;
+    grid-row: 1 / 4;
+    align-self: center;
+}
+
+#pc-panel .pc-gate img {
+    display: block;
+    width: 36px;
+    height: 60px;
+    object-fit: contain;
+}
+
+#pc-panel .pc-chip.plan {
+    position: static;
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: start;
+    padding: 2px 7px;
+    border-radius: 5px;
+    font-size: .6875rem;
+    letter-spacing: .04em;
+    box-shadow: none;
+}
+
+#pc-panel .pc-chip.abierta {
+    background: #16a34a;
+    color: #fff;
+}
+
+#pc-panel .pc-chip.cerrada {
+    background: #dc2626;
+    color: #fff;
+}
+
+#pc-panel .pc-nombre,
+#pc-panel .pc-hint {
+    grid-column: 2;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+#pc-panel .pc-nombre {
+    grid-row: 2;
+    font-size: .875rem;
+    color: #172b3a;
+}
+
+#pc-panel .pc-hint {
+    grid-row: 3;
+    font-size: .75rem;
+    color: #4e6372;
+}
+
+#pc-panel .pc-borrar {
+    top: 6px;
+    right: 6px;
+    width: 28px;
+    height: 28px;
+    border-color: transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: #4e6372;
+}
+
+#pc-panel .pc-borrar:hover,
+#pc-panel .pc-borrar:active {
+    background: #fcebed;
+    color: #9e2d36;
+}
+
+#pc-panel button:focus-visible {
+    outline: 2px solid #0369a1;
+    outline-offset: 2px;
+}
+
+@media (max-width: 670px) {
+    #pc-panel #pc-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 460px) {
+    #pc-panel .pc-shell {
+        padding: 12px;
+    }
+
+    #pc-panel #pc-grid {
+        grid-template-columns: 1fr;
+    }
+
+    #pc-panel .pc-admin-row .pc-head-acciones {
+        flex-wrap: wrap;
+    }
+}
+
+@media (pointer: coarse) {
+    #pc-panel .pc-card {
+        padding-right: 56px;
+    }
+
+    #pc-panel .pc-borrar {
+        width: 44px;
+        height: 44px;
+    }
+
+    #pc-panel button.pc-chip.plan {
+        min-height: 44px;
+    }
+}
+#pc-panel .pc-card.abierta {
+    border: 2px solid #16a34a;
+    box-shadow: 0 0 0 3px rgba(22, 163, 74, .12);
+}
+
+#pc-panel .pc-card.cerrada {
+    border: 2px solid #dc2626;
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, .10);
+}
+/* Ficha de contactos de una compuerta */
+#pc-detalle {
+    padding: 12px;
+}
+
+#pc-detalle .pc-detalle-caja {
+    box-sizing: border-box;
+    max-width: 550px;
+    padding: 20px;
+    max-height: calc(100dvh - 24px);
+}
+
+#pc-detalle .pc-detalle-head img {
+    height: 60px;
+}
+
+#pc-detalle .pc-detalle-head h3 {
+    font-size: 1.25rem;
+    color: #172b3a;
+    overflow-wrap: anywhere;
+}
+
+#pc-detalle > .pc-detalle-caja > .pc-nota {
+    color: #526677;
+    font-size: .75rem;
+    line-height: 1.4;
+}
+
+#pc-detalle #pc-lista {
+    gap: 0;
+    border-top: 1px solid #e0e7eb;
+    margin-bottom: 0;
+}
+
+#pc-detalle #pc-lista .pc-persona {
+    align-items: center;
+    overflow: visible;
+    border: 0;
+    border-bottom: 1px solid #e0e7eb;
+    border-radius: 0;
+    background: #fff;
+}
+
+#pc-detalle #pc-lista .pc-persona:last-child {
+    border-bottom: 0;
+}
+
+#pc-detalle #pc-lista .pc-p-link {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    column-gap: 12px;
+    align-content: center;
+    min-width: 0;
+    min-height: 62px;
+    padding: 10px 8px 10px 0;
+}
+
+#pc-detalle #pc-lista .pc-p-nombre {
+    grid-column: 1;
+    grid-row: 1;
+    font-size: .9375rem;
+    color: #172b3a;
+    overflow-wrap: anywhere;
+}
+
+#pc-detalle #pc-lista .pc-p-cargo {
+    grid-column: 1;
+    grid-row: 2;
+    font-size: .75rem;
+    color: #526677;
+    overflow-wrap: anywhere;
+}
+
+#pc-detalle #pc-lista .pc-p-tel {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    align-self: center;
+    margin: 0;
+    font-size: 1rem;
+    font-variant-numeric: tabular-nums;
+    color: #09617d;
+    white-space: nowrap;
+}
+
+#pc-detalle #pc-lista .pc-p-tel i {
+    display: none;
+}
+
+#pc-detalle #pc-lista .pc-p-del {
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #637685;
+    font-size: .85rem;
+}
+
+#pc-detalle #pc-lista .pc-p-del:hover,
+#pc-detalle #pc-lista .pc-p-del:active {
+    background: #fcebed;
+    color: #9e2d36;
+}
+
+#pc-detalle .pc-mapa-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px 12px;
+}
+
+#pc-detalle .pc-mapa-acciones .pc-btn-add {
+    width: auto;
+    min-height: 44px;
+    margin: 0;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #155267;
+    font-size: .8125rem;
+}
+
+#pc-detalle .pc-mapa-acciones #pc-eliminar-mapa {
+    color: #9b323b;
+}
+
+#pc-detalle #pc-lista a:focus-visible,
+#pc-detalle #pc-lista button:focus-visible,
+#pc-detalle #pc-pie button:focus-visible {
+    outline: 2px solid #0369a1;
+    outline-offset: -2px;
+}
+
+@media (max-width: 400px) {
+    #pc-detalle .pc-detalle-caja {
+        padding: 14px;
+    }
+
+    #pc-detalle #pc-lista .pc-p-link {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto auto auto;
+        row-gap: 2px;
+    }
+
+    #pc-detalle #pc-lista .pc-p-tel {
+        grid-column: 1;
+        grid-row: 3;
+    }
+}
+/* Acciones compactas de la ficha */
+#pc-detalle #pc-pie:has(> #pc-add-persona) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0 8px;
+}
+
+#pc-detalle #pc-add-persona {
+    width: auto;
+    min-height: 44px;
+    margin: 0;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #09617d;
+    font-size: .8125rem;
+}
+
+#pc-detalle #pc-add-persona:hover {
+    background: #edf5f8;
+}
+
+/* El directorio ocupa el lugar de la lista de contactos */
+#pc-detalle.pc-asignando #pc-lista {
+    display: none;
+}
+
+#pc-detalle.pc-asignando #pc-pie {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+#pc-detalle.pc-asignando .pc-picker > .pc-form-titulo {
+    font-size: 1rem !important;
+    font-weight: 700;
+    padding: 4px 0 8px;
+}
+
+#pc-detalle.pc-asignando .pc-picker > .pc-form-titulo i {
+    display: none;
+}
+
+#pc-detalle.pc-asignando #pc-picker-lista {
+    gap: 0;
+    max-height: none;
+    overflow: visible;
+    border-top: 1px solid #e0e7eb;
+}
+
+#pc-detalle.pc-asignando .pc-dir-item {
+    min-height: 62px;
+    gap: 12px;
+    padding: 10px 4px;
+    border: 0;
+    border-bottom: 1px solid #e0e7eb;
+    border-radius: 0;
+    background: transparent;
+}
+
+#pc-detalle.pc-asignando .pc-dir-item:hover {
+    background: #f5f9f7;
+}
+
+#pc-detalle.pc-asignando .pc-dir-datos {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 10px;
+    overflow-wrap: anywhere;
+}
+
+#pc-detalle.pc-asignando .pc-dir-datos .pc-p-nombre {
+    grid-column: 1;
+    grid-row: 1;
+}
+
+#pc-detalle.pc-asignando .pc-dir-datos .pc-p-cargo {
+    grid-column: 1;
+    grid-row: 2;
+}
+
+#pc-detalle.pc-asignando .pc-dir-datos .pc-p-tel {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    align-self: center;
+    margin: 0;
+    white-space: nowrap;
+}
+
+#pc-detalle.pc-asignando .pc-dir-datos .pc-p-tel i {
+    display: none;
+}
+
+#pc-detalle.pc-asignando .pc-dir-mas {
+    order: 1;
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background: #eaf5ee;
+    color: #14743d;
+}
+
+@media (max-width: 430px) {
+    #pc-detalle.pc-asignando .pc-dir-datos {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    #pc-detalle.pc-asignando .pc-dir-datos .pc-p-tel {
+        grid-column: 1;
+        grid-row: 3;
+    }
+}
+/* Cierre lateral disponible en escritorio */
+#pc-detalle .pc-cerrar-directorio {
+    display: none;
+}
+
+@media (min-width: 900px) {
+    #pc-detalle.pc-asignando .pc-detalle-caja {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-rows: auto auto minmax(0, 1fr);
+        grid-template-areas:
+            "encabezado encabezado"
+            "ubicacion  ubicacion"
+            "contactos directorio";
+        column-gap: 20px;
+        max-width: 940px;
+        height: min(720px, calc(100dvh - 24px));
+    }
+
+    #pc-detalle.pc-asignando .pc-detalle-head {
+        grid-area: encabezado;
+    }
+
+    #pc-detalle.pc-asignando .pc-detalle-caja > .pc-nota {
+        grid-area: ubicacion;
+    }
+
+    #pc-detalle.pc-asignando #pc-lista {
+        grid-area: contactos;
+        display: flex;
+        min-width: 0;
+        min-height: 0;
+        overflow-y: auto;
+        padding-right: 8px;
+    }
+
+    #pc-detalle.pc-asignando #pc-pie {
+        grid-area: directorio;
+        min-width: 0;
+        min-height: 0;
+        padding: 0 0 0 20px;
+        border-top: 0;
+        border-left: 1px solid #e0e7eb;
+        overflow-y: auto;
+    }
+
+    /* Los avisos visibles ocupan una fila antes de las listas */
+    #pc-detalle.pc-asignando .pc-detalle-caja:has(
+        > #pc-aviso:not([style*="display: none" i]):not([style*="display:none" i]),
+        > .pc-banner
+    ) {
+        grid-template-rows: auto auto auto minmax(0, 1fr);
+        grid-template-areas:
+            "encabezado encabezado"
+            "ubicacion  ubicacion"
+            "aviso      aviso"
+            "contactos  directorio";
+    }
+
+    #pc-detalle.pc-asignando .pc-detalle-caja > #pc-aviso,
+    #pc-detalle.pc-asignando .pc-detalle-caja > .pc-banner {
+        grid-area: aviso;
+    }
+
+    #pc-detalle.pc-asignando .pc-picker > .pc-form-titulo {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 0;
+    }
+
+    #pc-detalle .pc-cerrar-directorio {
+        display: inline-grid;
+        place-items: center;
+        flex: 0 0 40px;
+        width: 40px;
+        height: 40px;
+        padding: 0;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        color: #526677;
+        font: inherit;
+        font-size: 1.25rem;
+        cursor: pointer;
+    }
+
+    #pc-detalle .pc-cerrar-directorio:hover {
+        background: #edf5f8;
+    }
+}
+/* Proporciones del directorio lateral */
+@media (min-width: 900px) {
+    #pc-detalle.pc-asignando .pc-detalle-caja {
+        grid-template-columns: minmax(0, 510px) minmax(0, 1fr);
+        column-gap: 16px;
+        max-width: 886px;
+        height: auto;
+        max-height: calc(100dvh - 24px);
+    }
+
+    #pc-detalle.pc-asignando #pc-lista {
+        padding-right: 0;
+        border-top: 0;
+    }
+
+    #pc-detalle.pc-asignando #pc-pie {
+        padding-left: 16px;
+    }
+
+    #pc-detalle.pc-asignando .pc-picker {
+        gap: 0;
+    }
+
+    #pc-detalle.pc-asignando .pc-responsables-titulo,
+    #pc-detalle.pc-asignando .pc-picker > .pc-form-titulo {
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        margin: 0;
+        padding: 0;
+        font-size: 1rem;
+        font-weight: 700;
+        color: #172b3a;
+    }
+
+    #pc-detalle.pc-asignando .pc-responsables-titulo {
+        border-bottom: 1px solid #e0e7eb;
+    }
+}
+
+/* El título de la columna solo se usa con el directorio lateral abierto */
+#pc-detalle:not(.pc-asignando) .pc-responsables-titulo {
+    display: none;
+}
     </style>
 </head>
 <body>
