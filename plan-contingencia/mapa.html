@@ -165,7 +165,7 @@
         
         /* Colores específicos de los botones */
         #btn-editar-puntos { border-color: #c7d2fe; background: #eef2ff; color: #4338ca; }
-        #btn-compuertas { border-color: #bae6fd; background: #f0f9ff; color: #0284c7; }
+        #btn-compuertas { border-color: #bae6fd; color: #0284c7; }
         
         .estado { font-size: 0.78rem; color: #64748b; font-weight: 600; }
         .leyenda {
@@ -654,7 +654,7 @@
 }
 
 #pc-panel .pc-admin-row {
-    margin: 14px 0 4px;
+    margin: 14px 0 20px;
 }
 
 #pc-panel #pc-admin {
@@ -1232,6 +1232,12 @@
 #pc-detalle:not(.pc-asignando) .pc-responsables-titulo {
     display: none;
 }
+#btn-compuertas img {
+    width: 36px;
+    height: 36px;
+    object-fit: contain;
+    clip-path: circle(43% at 50% 50%);
+}
     </style>
 </head>
 <body>
@@ -1423,7 +1429,6 @@
                     <button type="button" class="pc-btn-nuevo" id="pc-add-compuerta"><i class="fas fa-plus"></i> Añadir compuerta</button>
                 </div>
             </div>
-            <p id="pc-sub"></p>
             <div class="pc-grid" id="pc-grid"></div>
         </div>
     </div>

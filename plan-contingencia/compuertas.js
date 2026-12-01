@@ -294,9 +294,7 @@ async function pcPintar() {
 
     const admin = PC_ADMINISTRACIONES.find(a => a.id === pcAdminActual) || PC_ADMINISTRACIONES[0];
     const titulo = document.getElementById('pc-admin');
-    const sub = document.getElementById('pc-sub');
     if (titulo) titulo.textContent = admin.titulo;
-    if (sub) sub.textContent = admin.subtitulo + ' · al declararse ROJO';
 
     document.querySelectorAll('.pc-tab').forEach(b => {
         b.classList.toggle('activo', b.dataset.admin === pcAdminActual);
