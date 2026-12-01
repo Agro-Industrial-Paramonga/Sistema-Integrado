@@ -133,6 +133,19 @@
     let encabezado = null;
     let panel = null;
     let vista = 'detalle';
+    let semEscNivel = null; /* nivel de esta ventana en la pila de ESC */
+
+    /* Escape retrocede un paso: responsables/declarar vuelven al
+       detalle y el detalle cierra la ventana. */
+    function semEscRetroceder() {
+        if (vista === 'declarar' || vista === 'responsables') {
+            vista = 'detalle';
+            semPintarPanel();
+            return;
+        }
+        semEscNivel = null; /* la pila ya sacó este nivel */
+        semCerrarPanel();
+    }
 
     /* ------------------------------------------------------------
        Utilidades
@@ -995,10 +1008,15 @@
         vista = 'detalle';
         semPintarPanel();
         panel.classList.add('abierto');
+        if (window.ESC && !semEscNivel) semEscNivel = ESC.apilar(semEscRetroceder);
     }
 
     function semCerrarPanel() {
         if (panel) panel.classList.remove('abierto');
+        if (semEscNivel) {
+            semEscNivel();
+            semEscNivel = null;
+        }
     }
 
         function semPintarPanel() {

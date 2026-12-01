@@ -1,7 +1,8 @@
 /* ============================================================
    COMPUERTAS: panel de administraciones, estados y responsables
    Solo visible para Seguridad Industrial.
-   Todo sale de la base: compuertas y compuertas_contactos.
+   Todo sale de la base: compuertas, compuertas_contactos y
+   compuertas_personas (directorio de cada administración).
    ============================================================ */
 
 const PC_ADMINISTRACIONES = [
@@ -13,12 +14,46 @@ const PC_ADMINISTRACIONES = [
 ];
 
 const PC_MENSAJE_TABLA = 'Falta la tabla de responsables en la base. Ejecuta el SQL (sql/compuertas_responsables.sql) y vuelve a intentar.';
+const PC_MENSAJE_PERSONAS = 'Falta el directorio de personas en la base. Ejecuta el SQL (sql/compuertas_personas.sql) y vuelve a intentar.';
 
 let pcAdminActual = 'Administracion 3';
 let pcCompuertas = [];
 let pcContactos = {};        /* id de compuerta -> lista de responsables */
 let pcTablaContactos = true; /* false si aún no existe compuertas_contactos */
+let pcPersonas = {};         /* administracion -> lista del directorio */
+let pcTablaPersonas = true;  /* false si aún no existe compuertas_personas */
+let pcAsignando = false;     /* true mientras se elige gente del directorio */
+let pcMensajeAsignar = '';   /* aviso que se muestra al volver al selector */
 let pcCargando = false;
+
+/* ESC: el panel queda abajo, el detalle/directorio encima y los
+   formularios del pie en el último nivel. Cada uno apila su «volver». */
+let pcEscPanel = null;
+let pcEscDetalle = null;
+let pcEscPie = null;
+let pcEscConfirmar = null;
+
+function pcEscApilarPanel() {
+    if (!window.ESC || pcEscPanel) return;
+    pcEscPanel = ESC.apilar(pcCerrar);
+}
+
+function pcEscApilarDetalle() {
+    if (!window.ESC || pcEscDetalle) return;
+    pcEscDetalle = ESC.apilar(pcCerrarDetalle);
+}
+
+function pcEscPonerPie(fn) {
+    if (!window.ESC) return;
+    pcEscQuitarPie();
+    pcEscPie = ESC.apilar(fn);
+}
+
+function pcEscQuitarPie() {
+    if (!pcEscPie) return;
+    pcEscPie();
+    pcEscPie = null;
+}
 
 /* ------------------------------------------------------------
    Utilidades
@@ -31,6 +66,14 @@ function pcEscape(t) {
 
 function pcNormalizar(v) {
     return String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+}
+
+/* ¿El error es porque la tabla todavía no se creó en Supabase? */
+function pcFaltaTabla(error) {
+    if (!error) return false;
+    if (error.code === '42P01' || error.code === 'PGRST205') return true;
+    const texto = String(error.message || error.details || error.hint || '');
+    return /does not exist|no existe|could not find the table/i.test(texto);
 }
 
 /* Deja el celular en 9 dígitos (acepta +51, espacios y guiones) */
@@ -113,10 +156,10 @@ function pcUsuario() {
    Datos
    ------------------------------------------------------------ */
 async function pcCargar() {
-    /* Los responsables solo se piden si la persona puede editarlos: quien
-       únicamente ve la lista no tiene por qué recibirlos. */
+    /* Los responsables y el directorio solo se piden si la persona puede
+       editarlos: quien únicamente ve la lista no tiene por qué recibirlos. */
     const puedeEditar = pcPuedeEditar();
-    const [resGates, resCont] = await Promise.all([
+    const [resGates, resCont, resPers] = await Promise.all([
         db.from('compuertas')
             // CORRECCIÓN AQUÍ: Agregamos lat, lon al select
             .select('id, administracion, nombre, estado, plan_rojo, check_evento, check_por, check_en, actualizado_por, actualizado_en, lat, lon')
@@ -125,6 +168,12 @@ async function pcCargar() {
             ? db.from('compuertas_contactos')
                 .select('id, compuerta_id, nombre, cargo, telefono')
                 .order('id')
+            : Promise.resolve({ data: [], error: null }),
+        puedeEditar
+            ? db.from('compuertas_personas')
+                .select('id, administracion, nombre, cargo, telefono')
+                .eq('activo', true)
+                .order('nombre')
             : Promise.resolve({ data: [], error: null })
     ]);
 
@@ -149,7 +198,28 @@ async function pcCargar() {
         });
         pcContactos = mapa;
     }
+
+    if (resPers.error) {
+        /* El directorio aún no existe: queda el alta manual */
+        pcTablaPersonas = false;
+        pcPersonas = {};
+    } else {
+        pcTablaPersonas = true;
+        const porAdmin = {};
+        (resPers.data || []).forEach(fila => {
+            const k = fila.administracion;
+            if (!porAdmin[k]) porAdmin[k] = [];
+            porAdmin[k].push(fila);
+        });
+        pcPersonas = porAdmin;
+    }
     return null;
+}
+
+/* Personas del directorio que pertenecen a una administración */
+function pcPersonasDe(administracion) {
+    return (pcPersonas[administracion] || []).slice().sort((a, b) =>
+        String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es'));
 }
 
 /* Responsables de una compuerta: siempre los que están en la base */
@@ -167,12 +237,14 @@ function pcAbrir() {
     if (!panel) return;
     panel.style.display = 'flex';
     pcBloquearFondo(true);
+    pcEscApilarPanel();
     pcPintar();
 }
 
 async function pcCerrar() {
     const panel = document.getElementById('pc-panel');
     if (panel) panel.style.display = 'none';
+    if (pcEscPanel) { pcEscPanel(); pcEscPanel = null; }
     pcCerrarDetalle();
     pcBloquearFondo(false);
 
@@ -375,6 +447,7 @@ function pcDetalle(c) {
 
     caja.innerHTML = html;
     caja.style.display = 'flex';
+    pcEscApilarDetalle();
 
     caja.querySelectorAll('[data-quitar]').forEach(b => {
         b.addEventListener('click', (ev) => {
@@ -391,6 +464,7 @@ function pcDetalle(c) {
 function pcPintarPie(c, caja) {
     const pie = caja.querySelector('#pc-pie');
     if (!pie) return;
+    pcEscQuitarPie();
 
     let h = '';
     const tieneUbicacion = c.lat && c.lon;
@@ -496,20 +570,119 @@ function pcFormUbicacion(c, caja) {
     });
 
     pie.querySelector('#pc-cancelar-ubicacion').addEventListener('click', () => pcPintarPie(c, caja));
+    pcEscPonerPie(() => pcPintarPie(c, caja));
 }
 
-/* El formulario de alta ocupa el pie mientras se escribe */
+/* El pie del detalle abre el directorio de la administración.
+   Un toque en una persona la vuelve responsable de esta compuerta,
+   sin volver a escribir nombre ni celular. */
 function pcFormularioResponsable(c, caja) {
     const pie = caja.querySelector('#pc-pie');
     if (!pie) return;
+    pcAsignando = true;
+
+    const admin = PC_ADMINISTRACIONES.find(a => a.id === c.administracion);
+    const personas = pcPersonasDe(c.administracion);
+    const yaAsignados = {};
+    pcContactosDe(c).forEach(p => { yaAsignados[pcTelefono(p.telefono)] = true; });
+    const libres = personas.filter(p => !yaAsignados[pcTelefono(p.telefono)]);
+
+    let h = '<div class="pc-picker">' +
+        '<p class="pc-form-titulo" style="font-size:.9rem;margin:0">' +
+        '<i class="fas fa-users" style="color:#0e7490"></i> Asignar responsable</p>' +
+        '<p class="pc-nota" style="margin:0">Toca una persona para sumarla a esta compuerta. ' +
+        'Son las de ' + pcEscape(admin ? admin.titulo : c.administracion) + '.</p>';
+
+    if (pcMensajeAsignar) {
+        h += '<div class="pc-aviso">' + pcEscape(pcMensajeAsignar) + '</div>';
+        pcMensajeAsignar = '';
+    }
+
+    if (!pcTablaPersonas) {
+        h += '<div class="pc-aviso error">' + pcEscape(PC_MENSAJE_PERSONAS) + '</div>';
+    } else if (!personas.length) {
+        h += '<div class="pc-vacio">Todavía no hay personas en esta administración. Usa «Persona nueva».</div>';
+    } else if (!libres.length) {
+        h += '<div class="pc-vacio">Todas las personas del directorio ya son responsables de esta compuerta.</div>';
+    } else {
+        h += '<input type="search" id="pc-buscar-persona" class="pc-buscar" ' +
+            'placeholder="Buscar por nombre, cargo o celular" autocomplete="off">' +
+            '<div class="pc-picker-lista" id="pc-picker-lista">';
+        libres.forEach(p => {
+            h += '<button type="button" class="pc-dir-item" data-asignar="' + p.id + '" ' +
+                'data-buscar="' + pcEscape(pcNormalizar(p.nombre + ' ' + (p.cargo || '') + ' ' + p.telefono)) + '">' +
+                '<span class="pc-dir-mas"><i class="fas fa-plus"></i></span>' +
+                '<span class="pc-dir-datos">' +
+                '<span class="pc-p-nombre">' + pcEscape(p.nombre) + '</span>' +
+                '<span class="pc-p-cargo">' + pcEscape(p.cargo || 'Sin cargo') + '</span>' +
+                '<span class="pc-p-tel"><i class="fas fa-phone"></i> ' + pcEscape(p.telefono) + '</span>' +
+                '</span></button>';
+        });
+        h += '</div>';
+    }
+
+    h += '<div class="pc-form-acciones">' +
+        '<button type="button" class="pc-btn" id="pc-nueva-persona">' +
+        '<i class="fas fa-user-plus"></i> Persona nueva</button>' +
+        '<button type="button" class="pc-btn" id="pc-cancelar-asignar">Volver</button>' +
+        '</div></div>';
+
+    pie.innerHTML = h;
+
+    const buscar = pie.querySelector('#pc-buscar-persona');
+    if (buscar) {
+        buscar.addEventListener('input', () => {
+            const q = pcNormalizar(buscar.value);
+            pie.querySelectorAll('.pc-dir-item').forEach(b => {
+                b.style.display = !q || b.dataset.buscar.indexOf(q) !== -1 ? '' : 'none';
+            });
+        });
+        buscar.focus();
+    }
+
+    pie.querySelectorAll('[data-asignar]').forEach(b => {
+        b.addEventListener('click', () => {
+            const p = personas.find(x => String(x.id) === b.dataset.asignar);
+            if (p) pcAsignarPersona(c, p, caja, b);
+        });
+    });
+
+    const nueva = pie.querySelector('#pc-nueva-persona');
+    if (nueva) {
+        nueva.addEventListener('click', () => pcFormularioManual(c, caja));
+    }
+
+    const cancelar = pie.querySelector('#pc-cancelar-asignar');
+    if (cancelar) {
+        cancelar.addEventListener('click', () => {
+            pcAsignando = false;
+            pcPintarPie(c, caja);
+        });
+    }
+
+    pcEscPonerPie(() => {
+        pcAsignando = false;
+        pcPintarPie(c, caja);
+    });
+}
+
+/* Alta manual para gente que todavía no está en el directorio.
+   Se guarda en la compuerta y también en el directorio. */
+function pcFormularioManual(c, caja) {
+    const pie = caja.querySelector('#pc-pie');
+    if (!pie) return;
+    const admin = PC_ADMINISTRACIONES.find(a => a.id === c.administracion);
 
     pie.innerHTML = '<form class="pc-form" id="pc-form-contacto">' +
+        '<p class="pc-form-titulo" style="font-size:.9rem;margin:0">Persona nueva · ' +
+        pcEscape(admin ? admin.titulo : c.administracion) + '</p>' +
+        '<p class="pc-nota" style="margin:0">Se agrega a esta compuerta y al directorio de la administración.</p>' +
         '<input name="nombre" type="text" placeholder="Nombre y apellidos" autocomplete="off" required>' +
         '<input name="cargo" type="text" placeholder="Cargo (supervisor, caporal, …)" autocomplete="off">' +
         '<input name="telefono" type="tel" inputmode="tel" placeholder="Celular (9 dígitos)" autocomplete="off" required>' +
         '<div class="pc-form-acciones">' +
         '<button type="submit" class="pc-btn ok">Guardar</button>' +
-        '<button type="button" class="pc-btn" id="pc-cancelar-contacto">Cancelar</button>' +
+        '<button type="button" class="pc-btn" id="pc-cancelar-contacto">Volver</button>' +
         '</div></form>';
 
     const form = pie.querySelector('#pc-form-contacto');
@@ -518,7 +691,9 @@ function pcFormularioResponsable(c, caja) {
         pcGuardarResponsable(c, form, caja);
     });
 
-    pie.querySelector('#pc-cancelar-contacto').addEventListener('click', () => pcPintarPie(c, caja));
+    pie.querySelector('#pc-cancelar-contacto').addEventListener('click', () => pcFormularioResponsable(c, caja));
+
+    pcEscPonerPie(() => pcFormularioResponsable(c, caja));
 
     const primero = form.querySelector('input[name="nombre"]');
     if (primero) primero.focus();
@@ -527,6 +702,10 @@ function pcFormularioResponsable(c, caja) {
 function pcCerrarDetalle() {
     const caja = document.getElementById('pc-detalle');
     if (caja) { caja.style.display = 'none'; caja.innerHTML = ''; }
+    pcEscQuitarPie();
+    if (pcEscDetalle) { pcEscDetalle(); pcEscDetalle = null; }
+    pcAsignando = false;
+    pcMensajeAsignar = '';
 }
 
 /* ------------------------------------------------------------
@@ -535,6 +714,7 @@ function pcCerrarDetalle() {
 function pcConfirmar(titulo, texto, etiqueta, claseBoton, accion) {
     const caja = document.getElementById('pc-confirmar');
     if (!caja) return;
+    if (pcEscConfirmar) { pcEscConfirmar(); pcEscConfirmar = null; }
 
     caja.querySelector('#pc-conf-titulo').textContent = titulo;
     caja.querySelector('#pc-conf-texto').textContent = texto;
@@ -548,6 +728,7 @@ function pcConfirmar(titulo, texto, etiqueta, claseBoton, accion) {
         caja.style.display = 'none';
         aceptar.onclick = null;
         cancelar.onclick = null;
+        if (pcEscConfirmar) { pcEscConfirmar(); pcEscConfirmar = null; }
     };
 
     cancelar.onclick = cerrar;
@@ -558,6 +739,7 @@ function pcConfirmar(titulo, texto, etiqueta, claseBoton, accion) {
     caja.onclick = (ev) => { if (ev.target === caja) cerrar(); };
 
     caja.style.display = 'flex';
+    if (window.ESC) pcEscConfirmar = ESC.apilar(cerrar);
 }
 
 function pcPedirCambioPlan(c) {
@@ -613,6 +795,11 @@ async function pcGuardarResponsable(c, form, caja) {
     if (!nombre) { pcAviso(caja, 'Escribe el nombre del responsable.', true); return; }
     if (telefono.length !== 9) { pcAviso(caja, 'El celular debe tener 9 dígitos (ejemplo 987654321).', true); return; }
 
+    if (pcContactosDe(c).some(p => pcTelefono(p.telefono) === telefono)) {
+        pcAviso(caja, 'Esa persona ya es responsable de esta compuerta.', true);
+        return;
+    }
+
     pcCargando = true;
     const { error } = await db.from('compuertas_contactos').insert({
         compuerta_id: c.id,
@@ -628,6 +815,57 @@ async function pcGuardarResponsable(c, form, caja) {
         return;
     }
 
+    /* La persona nueva también queda en el directorio, para no volver a
+       escribirla en las demás compuertas de la administración. */
+    if (pcTablaPersonas) {
+        const { error: errorDir } = await db.from('compuertas_personas').upsert({
+            administracion: c.administracion,
+            nombre: nombre,
+            cargo: cargo || null,
+            telefono: telefono,
+            activo: true
+        }, { onConflict: 'administracion,telefono' });
+        if (errorDir) console.warn('alta en directorio', errorDir);
+    }
+
+    pcAsignando = false;
+    await pcRefrescarDetalle(c.id);
+}
+
+/* Un clic en una persona del directorio la asigna a esta compuerta */
+async function pcAsignarPersona(c, persona, caja, boton) {
+    if (pcCargando) return;
+    const telefono = pcTelefono(persona.telefono);
+
+    if (telefono.length !== 9) {
+        pcMensajeAsignar = 'Esa persona no tiene un celular de 9 dígitos. Edítala en el directorio.';
+        pcFormularioResponsable(c, caja);
+        return;
+    }
+    if (pcContactosDe(c).some(p => pcTelefono(p.telefono) === telefono)) {
+        pcMensajeAsignar = persona.nombre + ' ya es responsable de esta compuerta.';
+        pcFormularioResponsable(c, caja);
+        return;
+    }
+
+    if (boton) boton.disabled = true;
+    pcCargando = true;
+    const { error } = await db.from('compuertas_contactos').insert({
+        compuerta_id: c.id,
+        nombre: persona.nombre,
+        cargo: persona.cargo || null,
+        telefono: telefono
+    });
+    pcCargando = false;
+
+    if (error) {
+        console.warn('asignar responsable', error);
+        if (boton) boton.disabled = false;
+        pcAviso(caja, error.code === '42501' ? PC_MENSAJE_TABLA : 'No se pudo asignar: ' + error.message, true);
+        return;
+    }
+
+    pcMensajeAsignar = persona.nombre + ' asignado como responsable.';
     await pcRefrescarDetalle(c.id);
 }
 
@@ -641,6 +879,230 @@ async function pcQuitarResponsable(c, id, caja) {
         return;
     }
     await pcRefrescarDetalle(c.id);
+}
+
+/* ------------------------------------------------------------
+   Directorio de personas de la administración
+   ------------------------------------------------------------ */
+function pcPersonasAbrir() {
+    const caja = document.getElementById('pc-detalle');
+    if (!caja) return;
+    pcAsignando = false;
+    pcMensajeAsignar = '';
+    pcPersonasPintar(caja);
+    caja.style.display = 'flex';
+    pcEscApilarDetalle();
+}
+
+function pcPersonasPintar(caja, mensaje) {
+    if (!caja) caja = document.getElementById('pc-detalle');
+    if (!caja) return;
+
+    const admin = PC_ADMINISTRACIONES.find(a => a.id === pcAdminActual) || PC_ADMINISTRACIONES[0];
+    const personas = pcPersonasDe(pcAdminActual);
+
+    let h = '<div class="pc-detalle-caja">' +
+        '<div class="pc-detalle-head"><div>' +
+        '<h3>Personas · ' + pcEscape(admin.titulo) + '</h3>' +
+        '<span class="pc-estado ok">Directorio de esta administración</span>' +
+        '</div></div>' +
+        '<div id="pc-aviso" class="pc-aviso" style="display:none"></div>';
+
+    if (mensaje) h += '<div class="pc-aviso">' + pcEscape(mensaje) + '</div>';
+
+    if (!pcTablaPersonas) {
+        h += '<div class="pc-banner">' + pcEscape(PC_MENSAJE_PERSONAS) + '</div>';
+    }
+
+    h += '<div class="pc-lista" id="pc-lista">';
+    if (!personas.length) {
+        h += '<p class="pc-vacio">Aún no hay personas en esta administración. ' +
+            'Añade la primera con el botón de abajo.</p>';
+    }
+    personas.forEach(p => {
+        h += '<div class="pc-persona">' +
+            '<div class="pc-p-link">' +
+            '<span class="pc-p-nombre">' + pcEscape(p.nombre) + '</span>' +
+            '<span class="pc-p-cargo">' + pcEscape(p.cargo || 'Sin cargo') + '</span>' +
+            '<span class="pc-p-tel"><i class="fas fa-phone"></i> ' + pcEscape(p.telefono) + '</span>' +
+            '</div>' +
+            '<button type="button" class="pc-p-edit" data-editar-persona="' + p.id + '" ' +
+            'aria-label="Editar persona"><i class="fas fa-pen"></i></button>' +
+            '<button type="button" class="pc-p-del" data-borrar-persona="' + p.id + '" ' +
+            'aria-label="Quitar del directorio"><i class="fas fa-trash"></i></button>' +
+            '</div>';
+    });
+    h += '</div>';
+
+    h += '<div class="pc-pie" id="pc-pie">' +
+        '<button type="button" class="pc-btn-add" id="pc-persona-nueva">' +
+        '<i class="fas fa-user-plus"></i> Añadir persona</button>' +
+        '<button type="button" class="pc-volver" id="pc-personas-volver">Volver</button>' +
+        '</div></div>';
+
+    caja.innerHTML = h;
+    caja.style.display = 'flex';
+    pcEscQuitarPie();
+    pcEscApilarDetalle();
+
+    caja.querySelectorAll('[data-editar-persona]').forEach(b => {
+        b.addEventListener('click', () => {
+            const p = personas.find(x => String(x.id) === b.dataset.editarPersona);
+            if (p) pcPersonaForm(pcAdminActual, p, caja, () => pcPersonasPintar(caja));
+        });
+    });
+
+    caja.querySelectorAll('[data-borrar-persona]').forEach(b => {
+        b.addEventListener('click', () => {
+            const p = personas.find(x => String(x.id) === b.dataset.borrarPersona);
+            if (p) pcPedirBorrarPersona(p, caja);
+        });
+    });
+
+    const nueva = caja.querySelector('#pc-persona-nueva');
+    if (nueva) {
+        nueva.addEventListener('click', () => {
+            pcPersonaForm(pcAdminActual, null, caja, () => pcPersonasPintar(caja));
+        });
+    }
+
+    const volver = caja.querySelector('#pc-personas-volver');
+    if (volver) volver.addEventListener('click', pcCerrarDetalle);
+}
+
+/* Alta y edición de una persona. La administración va fija: es la que
+   se estaba viendo cuando se abrió el directorio o la compuerta. */
+function pcPersonaForm(administracion, persona, caja, volver) {
+    if (!caja) caja = document.getElementById('pc-detalle');
+    if (!caja) return;
+
+    const admin = PC_ADMINISTRACIONES.find(a => a.id === administracion) || PC_ADMINISTRACIONES[0];
+    const editando = !!persona;
+
+    caja.innerHTML = '<div class="pc-detalle-caja">' +
+        '<h3 class="pc-form-titulo">' + (editando ? 'Editar persona' : 'Nueva persona') + '</h3>' +
+        '<p class="pc-nota">Quedará disponible para las compuertas de esta administración.</p>' +
+        '<div class="pc-admin-fijo"><i class="fas fa-location-dot"></i> ' +
+        pcEscape(admin.titulo) + '</div>' +
+        '<div id="pc-aviso" class="pc-aviso" style="display:none"></div>' +
+        '<form class="pc-form" id="pc-form-persona">' +
+        '<input name="nombre" type="text" placeholder="Nombre y apellidos" autocomplete="off" required value="' +
+        (persona ? pcEscape(persona.nombre) : '') + '">' +
+        '<input name="cargo" type="text" placeholder="Cargo (supervisor, caporal, …)" autocomplete="off" value="' +
+        (persona ? pcEscape(persona.cargo || '') : '') + '">' +
+        '<input name="telefono" type="tel" inputmode="tel" placeholder="Celular (9 dígitos)" autocomplete="off" required value="' +
+        (persona ? pcEscape(persona.telefono) : '') + '">' +
+        '<div class="pc-form-acciones">' +
+        '<button type="submit" class="pc-btn ok">Guardar</button>' +
+        '<button type="button" class="pc-btn" id="pc-cancelar-persona">Cancelar</button>' +
+        '</div></form></div>';
+
+    caja.style.display = 'flex';
+    pcEscApilarDetalle();
+
+    const form = caja.querySelector('#pc-form-persona');
+    form.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        pcGuardarPersona(administracion, persona, form, caja, volver);
+    });
+
+    caja.querySelector('#pc-cancelar-persona').addEventListener('click', () => {
+        if (typeof volver === 'function') volver(); else pcPersonasPintar(caja);
+    });
+
+    pcEscPonerPie(() => {
+        if (typeof volver === 'function') volver(); else pcPersonasPintar(caja);
+    });
+
+    const primero = form.querySelector('input[name="nombre"]');
+    if (primero) primero.focus();
+}
+
+async function pcGuardarPersona(administracion, persona, form, caja, volver) {
+    const datos = new FormData(form);
+    const nombre = String(datos.get('nombre') || '').trim();
+    const cargo = String(datos.get('cargo') || '').trim();
+    const telefono = pcTelefono(datos.get('telefono'));
+
+    if (!nombre) { pcAviso(caja, 'Escribe el nombre de la persona.', true); return; }
+    if (telefono.length !== 9) { pcAviso(caja, 'El celular debe tener 9 dígitos (ejemplo 987654321).', true); return; }
+
+    const repetida = pcPersonasDe(administracion).some(p =>
+        pcTelefono(p.telefono) === telefono &&
+        (!persona || Number(p.id) !== Number(persona.id)));
+    if (repetida) {
+        pcAviso(caja, 'Ya hay una persona con ese celular en esta administración.', true);
+        return;
+    }
+
+    pcCargando = true;
+    let error;
+    if (persona) {
+        ({ error } = await db.from('compuertas_personas')
+            .update({
+                nombre: nombre,
+                cargo: cargo || null,
+                telefono: telefono,
+                actualizado_en: new Date().toISOString()
+            })
+            .eq('id', persona.id));
+    } else {
+        ({ error } = await db.from('compuertas_personas').insert({
+            administracion: administracion,
+            nombre: nombre,
+            cargo: cargo || null,
+            telefono: telefono
+        }));
+    }
+    pcCargando = false;
+
+    if (error) {
+        console.warn('guardar persona', error);
+        pcAviso(caja, pcFaltaTabla(error)
+            ? PC_MENSAJE_PERSONAS
+            : 'No se pudo guardar: ' + error.message, true);
+        return;
+    }
+
+    /* Si cambió el nombre, el cargo o el celular, se actualizan también sus
+       responsables ya asignados en las compuertas de esta administración. */
+    if (persona) {
+        const ids = pcCompuertas
+            .filter(c => c.administracion === administracion)
+            .map(c => c.id);
+        if (ids.length) {
+            const { error: errorSync } = await db.from('compuertas_contactos')
+                .update({ nombre: nombre, cargo: cargo || null, telefono: telefono })
+                .in('compuerta_id', ids)
+                .eq('telefono', pcTelefono(persona.telefono));
+            if (errorSync) console.warn('sincronizar responsables', errorSync);
+        }
+    }
+
+    await pcCargar();
+    if (typeof volver === 'function') volver(); else pcPersonasPintar(caja);
+}
+
+function pcPedirBorrarPersona(persona, caja) {
+    pcConfirmar(
+        'Quitar del directorio',
+        '¿Quitar a ' + persona.nombre + ' del directorio de esta administración? ' +
+        'Seguirá como responsable en las compuertas donde ya esté asignada.',
+        'Quitar',
+        'rojo',
+        async () => {
+            pcCargando = true;
+            const { error } = await db.from('compuertas_personas').delete().eq('id', persona.id);
+            pcCargando = false;
+
+            if (error) {
+                pcAviso(caja, 'No se pudo quitar: ' + error.message, true);
+                return;
+            }
+            await pcCargar();
+            pcPersonasPintar(caja, persona.nombre + ' se quitó del directorio.');
+        }
+    );
 }
 
 /* ------------------------------------------------------------
@@ -673,6 +1135,8 @@ function pcFormCompuerta() {
         '</div>';
 
     caja.style.display = 'flex';
+    pcEscQuitarPie();
+    pcEscApilarDetalle();
 
     const form = caja.querySelector('#pc-form-compuerta');
     form.addEventListener('submit', async (ev) => {
@@ -737,33 +1201,6 @@ async function pcGuardarCompuerta(nombre, caja, latStr, lonStr) {
     if (typeof cargarCompuertasMapa === 'function') cargarCompuertasMapa();
 }
 
-async function pcGuardarCompuerta(nombre, caja) {
-    const limpio = nombre.trim();
-    if (!limpio) { pcAviso(caja, 'Escribe el nombre de la compuerta.', true); return; }
-
-    const repetida = pcCompuertas.some(c =>
-        c.administracion === pcAdminActual && pcNormalizar(c.nombre) === pcNormalizar(limpio));
-    if (repetida) { pcAviso(caja, 'Ya existe una compuerta con ese nombre en esta administración.', true); return; }
-
-    pcCargando = true;
-    const { error } = await db.from('compuertas').insert({
-        administracion: pcAdminActual,
-        nombre: limpio,
-        estado: 'cerrada',
-        plan_rojo: 'cerrar'
-    });
-    pcCargando = false;
-
-    if (error) {
-        console.warn('alta compuerta', error);
-        pcAviso(caja, error.code === '42501' ? PC_MENSAJE_TABLA : 'No se pudo crear: ' + error.message, true);
-        return;
-    }
-
-    pcCerrarDetalle();
-    await pcPintar();
-}
-
 function pcPedirEliminarCompuerta(c, cuantos) {
     const detalle = cuantos
         ? ' También se borrarán sus ' + cuantos + ' responsable' + (cuantos === 1 ? '' : 's') + '.'
@@ -792,11 +1229,17 @@ async function pcQuitarCompuerta(c) {
     await pcPintar();
 }
 
-/* Vuelve a pintar el panel y reabre el detalle de la misma compuerta */
+/* Vuelve a pintar el panel y reabre el detalle de la misma compuerta.
+   Si se estaba eligiendo gente del directorio, vuelve a abrir el selector. */
 async function pcRefrescarDetalle(id) {
+    const seguirAsignando = pcAsignando;
     await pcPintar();
     const c = pcCompuertas.find(x => x.id === id);
-    if (c) pcDetalle(c); else pcCerrarDetalle();
+    if (!c) { pcCerrarDetalle(); return; }
+    pcDetalle(c);
+    if (seguirAsignando) {
+        pcFormularioResponsable(c, document.getElementById('pc-detalle'));
+    }
 }
 
 /* ------------------------------------------------------------
@@ -832,6 +1275,13 @@ function pcIniciar() {
     if (nueva) {
         if (pcPuedeAdministrar()) nueva.addEventListener('click', pcFormCompuerta);
         else nueva.style.display = 'none';
+    }
+
+    /* Directorio de personas de la administración activa */
+    const personasBtn = document.getElementById('pc-add-personas');
+    if (personasBtn) {
+        if (pcPuedeAdministrar()) personasBtn.addEventListener('click', pcPersonasAbrir);
+        else personasBtn.style.display = 'none';
     }
 }
 

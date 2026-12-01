@@ -2967,10 +2967,18 @@ function panelMapa(titulo, cuerpoHtml, botones) {
     // Al hacer clic fuera o en la X, se pasa "true" para cancelar la creación
     capa.addEventListener('click', (ev) => { if (ev.target === capa) cerrarPanelMapa(true); });
     capa.querySelector('.panel-mapa-x').addEventListener('click', () => cerrarPanelMapa(true));
+    if (window.ESC) escPanelMapa = ESC.apilar(() => cerrarPanelMapa(true));
     return capa;
 }
 
+/* Cambia el «volver» del panel recién abierto: Escape vuelve al paso
+   anterior en lugar de cerrar toda la ventana. */
+function panelAlEscapar(fn) {
+    if (window.ESC) ESC.cambiar(fn);
+}
+
 async function cerrarPanelMapa(cancelarCreacion = false) {
+    if (escPanelMapa) { escPanelMapa(); escPanelMapa = null; }
     panelFichaEnEdicion = false;
     const p = document.getElementById('panel-mapa');
     if (p) p.remove();
@@ -3029,6 +3037,9 @@ function htmlGaleria(fotos, editable, destino, puedeSubir) {
 }
 let lightboxIdx = 0;
 let panelFichaEnEdicion = false;
+let escLightbox = null;
+let escPanelMapa = null;
+let escEditor = null;
 
 function abrirLightbox(idx) {
     if (!fotosGaleriaActual.length) return;
@@ -3075,6 +3086,7 @@ function mostrarLightbox() {
     caja.querySelector('.lb-prev').style.display = varias ? 'flex' : 'none';
     caja.querySelector('.lb-next').style.display = varias ? 'flex' : 'none';
     caja.classList.add('visible');
+    if (window.ESC && !escLightbox) escLightbox = ESC.apilar(cerrarLightbox);
 }
 
 function moverLightbox(dir) {
@@ -3086,6 +3098,7 @@ function moverLightbox(dir) {
 function cerrarLightbox() {
     const caja = document.getElementById('lightbox-mapa');
     if (caja) caja.classList.remove('visible');
+    if (escLightbox) { escLightbox(); escLightbox = null; }
 }
 
 /* Click en cualquier miniatura */
@@ -3095,12 +3108,11 @@ document.addEventListener('click', (ev) => {
     abrirLightbox(Number(img.dataset.idx));
 });
 
-/* Teclado: ← → para navegar, Esc para cerrar */
+/* Teclado: ← → para navegar. Escape lo maneja la pila compartida. */
 document.addEventListener('keydown', (ev) => {
     const caja = document.getElementById('lightbox-mapa');
     if (!caja || !caja.classList.contains('visible')) return;
-    if (ev.key === 'Escape') cerrarLightbox();
-    else if (ev.key === 'ArrowLeft') moverLightbox(-1);
+    if (ev.key === 'ArrowLeft') moverLightbox(-1);
     else if (ev.key === 'ArrowRight') moverLightbox(1);
 });
 
