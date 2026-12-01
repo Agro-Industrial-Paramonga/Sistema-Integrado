@@ -399,7 +399,9 @@ function pcDetalle(c) {
 
     let html = '<div class="pc-detalle-caja">';
 
-    html += '<div class="pc-detalle-head">' +
+    // NUEVO: Flecha de regresar arriba a la izquierda
+    html += '<div class="pc-detalle-head" style="align-items: center; gap: 8px;">' +
+        '<button type="button" id="pc-volver-top" style="background:none;border:none;font-size:1.2rem;color:#64748b;cursor:pointer;padding:4px;"><i class="fas fa-arrow-left"></i></button>' +
         '<img src="assets/compuertas/gate-' + (abre ? 'green' : 'red') + '.gif" alt="">' +
         '<div><h3>' + pcEscape(c.nombre) + '</h3>' +
         '<span class="pc-estado ' + (abre ? 'ok' : 'no') + '">EN ROJO: ' + (abre ? 'SE ABRE' : 'SE CIERRA') + '</span></div>' +
@@ -410,7 +412,7 @@ function pcDetalle(c) {
             (c.actualizado_en ? ' · ' + pcEscape(pcFecha(c.actualizado_en)) : '') + '</p>';
     }
 
-    // NUEVO: Aviso de si está en el mapa o no
+    // Aviso de si está en el mapa o no
     if (c.lat && c.lon) {
         html += '<p class="pc-nota" style="color:#0ea5e9;font-weight:700;"><i class="fas fa-map-marker-alt"></i> Ubicada en el mapa</p>';
     } else {
@@ -458,6 +460,18 @@ function pcDetalle(c) {
     });
 
     pcPintarPie(c, caja);
+
+    // NUEVO: Evento de la flecha de arriba
+    const btnVolverTop = caja.querySelector('#pc-volver-top');
+    if (btnVolverTop) {
+        btnVolverTop.addEventListener('click', () => {
+            if (pcEscPie) {
+                pcEscQuitarPie(); // Si estamos eligiendo responsables, vuelve a la lista
+            } else {
+                pcCerrarDetalle(); // Si estamos en la vista principal, cierra el panel
+            }
+        });
+    }
 }
 
 /* Pie fijo del detalle: los botones quedan siempre a la vista */
@@ -471,7 +485,6 @@ function pcPintarPie(c, caja) {
 
     if (pcPuedeAdministrar()) {
         if (tieneUbicacion) {
-            // Si ya está en el mapa, mostramos Editar y Quitar
             h += '<div style="display:flex; gap:8px; margin-bottom:8px;">' +
                  '<button type="button" class="pc-btn-add" id="pc-ubicar-mapa" style="flex:1; border-color:#bae6fd;background:#f0f9ff;color:#0284c7;margin:0;">' +
                  '<i class="fas fa-map-marker-alt"></i> Editar ubicación</button>' +
@@ -479,7 +492,6 @@ function pcPintarPie(c, caja) {
                  '<i class="fas fa-trash"></i> Quitar del mapa</button>' +
                  '</div>';
         } else {
-            // Si no está en el mapa, solo mostramos Ubicar
             h += '<button type="button" class="pc-btn-add" id="pc-ubicar-mapa" style="border-color:#bae6fd;background:#f0f9ff;color:#0284c7;margin-bottom:8px;">' +
                  '<i class="fas fa-map-marker-alt"></i> Ubicar en el mapa</button>';
         }
@@ -490,18 +502,12 @@ function pcPintarPie(c, caja) {
             '<i class="fas fa-user-plus"></i> Añadir responsable</button>';
     }
 
-    h += '<button type="button" class="pc-volver" id="pc-volver">Volver</button>';
-
+    // NOTA: Aquí se eliminó el botón de "Volver" porque ya está la flecha arriba
     pie.innerHTML = h;
 
-    const volver = pie.querySelector('#pc-volver');
-    if (volver) volver.addEventListener('click', pcCerrarDetalle);
-
-    // Evento para editar o poner coordenadas
     const ubicar = pie.querySelector('#pc-ubicar-mapa');
     if (ubicar) ubicar.addEventListener('click', () => pcFormUbicacion(c, caja));
 
-    // Evento para quitar del mapa directamente
     const eliminar = pie.querySelector('#pc-eliminar-mapa');
     if (eliminar) {
         eliminar.addEventListener('click', async () => {
@@ -528,17 +534,16 @@ function pcFormUbicacion(c, caja) {
     const pie = caja.querySelector('#pc-pie');
     if (!pie) return;
 
-    // Tomamos los valores actuales para que no salga vacío
     const valLat = c.lat ? c.lat : '';
     const valLon = c.lon ? c.lon : '';
 
+    // Se quitó el botón Cancelar (la flecha de arriba hace esa función)
     pie.innerHTML = '<form class="pc-form" id="pc-form-ubicacion">' +
         '<p class="pc-form-titulo" style="font-size:.9rem;margin-bottom:8px;">Ubicación Geográfica</p>' +
         '<input name="lat" type="number" step="any" placeholder="Latitud (ej. -10.67140)" value="' + valLat + '" required>' +
         '<input name="lon" type="number" step="any" placeholder="Longitud (ej. -77.75900)" value="' + valLon + '" required>' +
         '<div class="pc-form-acciones" style="margin-top:10px;">' +
         '<button type="submit" class="pc-btn ok">Guardar</button>' +
-        '<button type="button" class="pc-btn" id="pc-cancelar-ubicacion">Cancelar</button>' +
         '</div></form>';
 
     const form = pie.querySelector('#pc-form-ubicacion');
@@ -569,7 +574,6 @@ function pcFormUbicacion(c, caja) {
         if (typeof cargarCompuertasMapa === 'function') cargarCompuertasMapa();
     });
 
-    pie.querySelector('#pc-cancelar-ubicacion').addEventListener('click', () => pcPintarPie(c, caja));
     pcEscPonerPie(() => pcPintarPie(c, caja));
 }
 
@@ -587,11 +591,10 @@ function pcFormularioResponsable(c, caja) {
     pcContactosDe(c).forEach(p => { yaAsignados[pcTelefono(p.telefono)] = true; });
     const libres = personas.filter(p => !yaAsignados[pcTelefono(p.telefono)]);
 
+    // NOTA: Se eliminó el texto descriptivo y la barra de búsqueda
     let h = '<div class="pc-picker">' +
         '<p class="pc-form-titulo" style="font-size:.9rem;margin:0">' +
-        '<i class="fas fa-users" style="color:#0e7490"></i> Asignar responsable</p>' +
-        '<p class="pc-nota" style="margin:0">Toca una persona para sumarla a esta compuerta. ' +
-        'Son las de ' + pcEscape(admin ? admin.titulo : c.administracion) + '.</p>';
+        '<i class="fas fa-users" style="color:#0e7490"></i> Asignar responsable</p>';
 
     if (pcMensajeAsignar) {
         h += '<div class="pc-aviso">' + pcEscape(pcMensajeAsignar) + '</div>';
@@ -601,16 +604,13 @@ function pcFormularioResponsable(c, caja) {
     if (!pcTablaPersonas) {
         h += '<div class="pc-aviso error">' + pcEscape(PC_MENSAJE_PERSONAS) + '</div>';
     } else if (!personas.length) {
-        h += '<div class="pc-vacio">Todavía no hay personas en esta administración. Usa «Persona nueva».</div>';
+        h += '<div class="pc-vacio">Todavía no hay personas en esta administración.</div>';
     } else if (!libres.length) {
         h += '<div class="pc-vacio">Todas las personas del directorio ya son responsables de esta compuerta.</div>';
     } else {
-        h += '<input type="search" id="pc-buscar-persona" class="pc-buscar" ' +
-            'placeholder="Buscar por nombre, cargo o celular" autocomplete="off">' +
-            '<div class="pc-picker-lista" id="pc-picker-lista">';
+        h += '<div class="pc-picker-lista" id="pc-picker-lista">';
         libres.forEach(p => {
-            h += '<button type="button" class="pc-dir-item" data-asignar="' + p.id + '" ' +
-                'data-buscar="' + pcEscape(pcNormalizar(p.nombre + ' ' + (p.cargo || '') + ' ' + p.telefono)) + '">' +
+            h += '<button type="button" class="pc-dir-item" data-asignar="' + p.id + '">' +
                 '<span class="pc-dir-mas"><i class="fas fa-plus"></i></span>' +
                 '<span class="pc-dir-datos">' +
                 '<span class="pc-p-nombre">' + pcEscape(p.nombre) + '</span>' +
@@ -621,24 +621,10 @@ function pcFormularioResponsable(c, caja) {
         h += '</div>';
     }
 
-    h += '<div class="pc-form-acciones">' +
-        '<button type="button" class="pc-btn" id="pc-nueva-persona">' +
-        '<i class="fas fa-user-plus"></i> Persona nueva</button>' +
-        '<button type="button" class="pc-btn" id="pc-cancelar-asignar">Volver</button>' +
-        '</div></div>';
+    // NOTA: Se eliminó el botón "Volver" y "Persona Nueva"
+    h += '</div>';
 
     pie.innerHTML = h;
-
-    const buscar = pie.querySelector('#pc-buscar-persona');
-    if (buscar) {
-        buscar.addEventListener('input', () => {
-            const q = pcNormalizar(buscar.value);
-            pie.querySelectorAll('.pc-dir-item').forEach(b => {
-                b.style.display = !q || b.dataset.buscar.indexOf(q) !== -1 ? '' : 'none';
-            });
-        });
-        buscar.focus();
-    }
 
     pie.querySelectorAll('[data-asignar]').forEach(b => {
         b.addEventListener('click', () => {
@@ -647,19 +633,7 @@ function pcFormularioResponsable(c, caja) {
         });
     });
 
-    const nueva = pie.querySelector('#pc-nueva-persona');
-    if (nueva) {
-        nueva.addEventListener('click', () => pcFormularioManual(c, caja));
-    }
-
-    const cancelar = pie.querySelector('#pc-cancelar-asignar');
-    if (cancelar) {
-        cancelar.addEventListener('click', () => {
-            pcAsignando = false;
-            pcPintarPie(c, caja);
-        });
-    }
-
+    // Al presionar ESC (o la flecha de arriba), vuelve a pintar el pie original
     pcEscPonerPie(() => {
         pcAsignando = false;
         pcPintarPie(c, caja);
@@ -901,8 +875,11 @@ function pcPersonasPintar(caja, mensaje) {
     const admin = PC_ADMINISTRACIONES.find(a => a.id === pcAdminActual) || PC_ADMINISTRACIONES[0];
     const personas = pcPersonasDe(pcAdminActual);
 
+    // NUEVO: Flecha de regresar arriba a la izquierda
     let h = '<div class="pc-detalle-caja">' +
-        '<div class="pc-detalle-head"><div>' +
+        '<div class="pc-detalle-head" style="align-items: center; gap: 8px;">' +
+        '<button type="button" id="pc-volver-top" style="background:none;border:none;font-size:1.2rem;color:#64748b;cursor:pointer;padding:4px;"><i class="fas fa-arrow-left"></i></button>' +
+        '<div>' +
         '<h3>Personas · ' + pcEscape(admin.titulo) + '</h3>' +
         '<span class="pc-estado ok">Directorio de esta administración</span>' +
         '</div></div>' +
@@ -934,16 +911,20 @@ function pcPersonasPintar(caja, mensaje) {
     });
     h += '</div>';
 
+    // NOTA: Se quitó el botón "Volver" de abajo
     h += '<div class="pc-pie" id="pc-pie">' +
         '<button type="button" class="pc-btn-add" id="pc-persona-nueva">' +
         '<i class="fas fa-user-plus"></i> Añadir persona</button>' +
-        '<button type="button" class="pc-volver" id="pc-personas-volver">Volver</button>' +
         '</div></div>';
 
     caja.innerHTML = h;
     caja.style.display = 'flex';
     pcEscQuitarPie();
     pcEscApilarDetalle();
+
+    // Evento de la flecha de arriba
+    const btnVolverTop = caja.querySelector('#pc-volver-top');
+    if (btnVolverTop) btnVolverTop.addEventListener('click', pcCerrarDetalle);
 
     caja.querySelectorAll('[data-editar-persona]').forEach(b => {
         b.addEventListener('click', () => {
@@ -965,9 +946,6 @@ function pcPersonasPintar(caja, mensaje) {
             pcPersonaForm(pcAdminActual, null, caja, () => pcPersonasPintar(caja));
         });
     }
-
-    const volver = caja.querySelector('#pc-personas-volver');
-    if (volver) volver.addEventListener('click', pcCerrarDetalle);
 }
 
 /* Alta y edición de una persona. La administración va fija: es la que
