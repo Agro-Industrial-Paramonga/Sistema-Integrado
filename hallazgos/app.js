@@ -1172,7 +1172,7 @@ async function cargarTabla() {
         if (estado) q = q.eq('"ESTADO"', estado);
         if (gerencia) q = q.eq('"DESC_AREA"', gerencia);
         if (area) q = q.eq('"DESC_SECCION"', area);
-        if (searchTerm) q = q.ilike('"ACONTECIMIENTO"', `%${searchTerm}%`);
+        if (searchTerm) q = q.ilike('"COD_HALLAZGO"', `%${searchTerm}%`);
         q = aplicarFiltroSeccion(q);
 
         const { data, count, error } = await q
