@@ -494,15 +494,29 @@ function cambiarVista(vista) {
     if (vista === vistaActual) return;
     vistaActual = vista;
 
-    if (vista === 'actos' && !usuarioVeTodo()) {
+    if ((vista === 'actos' || vista === 'condiciones') && !usuarioVeTodo()) {
         vistaActual = 'hallazgos';
         return;
     }
 
     const vHallazgos = document.getElementById('vista-hallazgos');
     const vActos = document.getElementById('vista-actos');
+    const vCondiciones = document.getElementById('vista-condiciones');
     const tabH = document.getElementById('tab-hallazgos');
     const tabA = document.getElementById('tab-actos');
+    const tabC = document.getElementById('tab-condiciones');
+
+    vHallazgos.classList.toggle('hidden', vista !== 'hallazgos');
+    vActos.classList.toggle('hidden', vista !== 'actos');
+    vCondiciones.classList.toggle('hidden', vista !== 'condiciones');
+    tabH.classList.toggle('tab-btn-active', vista === 'hallazgos');
+    tabA.classList.toggle('tab-btn-active', vista === 'actos');
+    tabC.classList.toggle('tab-btn-active', vista === 'condiciones');
+    if (vista === 'condiciones') {
+        window.cargarVistaCondiciones?.();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+    }
 
     if (vista === 'hallazgos') {
         vHallazgos.classList.remove('hidden');
@@ -1374,6 +1388,7 @@ document.getElementById('btn-logout-relaciones').addEventListener('click', cerra
 
 document.getElementById('tab-hallazgos').addEventListener('click', () => cambiarVista('hallazgos'));
 document.getElementById('tab-actos').addEventListener('click', () => cambiarVista('actos'));
+document.getElementById('tab-condiciones').addEventListener('click', () => cambiarVista('condiciones'));
 
 /* Pestanas dentro de Relaciones Laborales */
 document.getElementById('rrll-tab-casos')?.addEventListener('click', () => salirActosEnRRLL());

@@ -16,6 +16,19 @@
         .kpi-card:hover { transform: translateY(-2px); box-shadow: 0 10px 25px -5px rgba(0,0,0,0.08); }
         .filter-chip { transition: all .15s ease; }
         .row-hover:hover { background-color: #f8fafc; }
+        .condicion-fila { transition: transform .18s ease, box-shadow .18s ease, background-color .18s ease; }
+        .condicion-asa { position: relative; transition: color .18s ease, background-color .18s ease, transform .18s ease; }
+        .condicion-asa::after { content: ''; position: absolute; inset: 3px; border: 2px solid #10b981; border-radius: 10px; opacity: 0; transform: scale(.8); pointer-events: none; }
+        .condicion-asa.ordenando { color: #047857; background: #ecfdf5; transform: scale(1.1); }
+        .condicion-asa.ordenando::after { opacity: 1; transform: scale(1); border-color: #059669; }
+        .condicion-fila.arrastrando { background: #ecfdf5; box-shadow: 0 12px 28px rgba(5, 150, 105, .22); transform: translateY(-3px) scale(1.01); position: relative; z-index: 10; }
+        .condicion-fila.arrastrando .condicion-asa { color: #047857; cursor: pointer; }
+        .condicion-fila.soltada { animation: condicionSoltar .28s ease-out; }
+        #condiciones-lightbox-cerrar { position: fixed; top: 12px; right: 12px; background: rgba(255,255,255,.18); }
+        #condiciones-lightbox-anterior, #condiciones-lightbox-siguiente { background: rgba(255,255,255,.18); }
+        #condiciones-lightbox-contador { background: rgba(0,0,0,.7); }
+        @keyframes condicionSoltar { from { background: #d1fae5; transform: scale(1.01); } to { background: #fff; transform: scale(1); } }
+        @media (prefers-reduced-motion: reduce) { .condicion-fila, .condicion-asa { transition: none; } .condicion-fila.soltada { animation: none; } }
         ::-webkit-scrollbar { width: 10px; height: 10px; }
         ::-webkit-scrollbar-track { background: #f1f5f9; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 6px; }
@@ -437,6 +450,7 @@
                     <div id="tabs-nav" class="hidden ml-2 sm:ml-6 flex items-center gap-2">
                         <button id="tab-hallazgos" class="tab-btn tab-btn-active">Hallazgos</button>
                         <button id="tab-actos" class="tab-btn">Actos Inseguros</button>
+                        <button id="tab-condiciones" class="tab-btn">Condiciones Inseguras</button>
                     </div>
                 </div>
                 <div class="flex items-center gap-2 sm:gap-4 relative">
@@ -646,6 +660,36 @@
                         <span class="text-[11px] sm:text-xs text-slate-500 font-medium">Página <span id="pagina-actual" class="text-slate-800 font-semibold">1</span> de <span id="total-paginas" class="text-slate-800 font-semibold">1</span></span>
                         <button id="btn-next" class="text-xs font-semibold text-slate-600 hover:text-slate-900 border border-slate-200 hover:border-slate-300 rounded-lg px-2.5 sm:px-3 py-1.5 transition disabled:opacity-40 disabled:cursor-not-allowed bg-white">Siguiente →</button>
                     </div>
+                </div>
+            </div>
+
+            <!-- VISTA: CONDICIONES INSEGURAS -->
+            <div id="vista-condiciones" class="hidden space-y-5">
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                        <h2 class="text-xl font-bold text-emerald-900">Condiciones Inseguras</h2>
+                        <span id="condiciones-contador" class="text-sm font-semibold text-emerald-800">0 condiciones</span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        <label class="text-xs font-semibold text-slate-600">Gerencia
+                            <select id="condiciones-gerencia" class="mt-1 w-full h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800"><option value="">Todas</option></select>
+                        </label>
+                        <label class="text-xs font-semibold text-slate-600">Área
+                            <select id="condiciones-area" class="mt-1 w-full h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800"><option value="">Todas</option></select>
+                        </label>
+                        <label class="text-xs font-semibold text-slate-600">Estado
+                            <select id="condiciones-estado" class="mt-1 w-full h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800"><option value="Abierto">Abiertos</option><option value="Cerrado">Cerrados</option></select>
+                        </label>
+                        <label class="text-xs font-semibold text-slate-600">Año
+                            <select id="condiciones-anio" class="mt-1 w-full h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800"><option value="">Todos</option></select>
+                        </label>
+                    </div>
+                </div>
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="bg-emerald-50 px-4 sm:px-5 py-3 border-b border-emerald-100 flex flex-wrap items-center justify-between gap-2">
+                        <h3 id="condiciones-titulo-lista" class="font-bold text-emerald-900">Orden de prioridad</h3>
+                    </div>
+                    <div id="condiciones-lista" class="divide-y divide-slate-100" aria-live="polite"><p class="p-6 text-sm text-slate-500">Cargando condiciones…</p></div>
                 </div>
             </div>
 
@@ -1146,6 +1190,15 @@
     <div id="lightbox-hallazgo" class="fixed inset-0 bg-black/90 z-[200] hidden items-center justify-center p-6 cursor-zoom-out">
         <img id="lightbox-hallazgo-img" src="" alt="" class="max-w-full max-h-full object-contain rounded-lg shadow-2xl">
     </div>
+    <div id="condiciones-lightbox" class="fixed inset-0 hidden items-center justify-center bg-black/90 p-3 sm:p-6" style="z-index:210" role="dialog" aria-modal="true" aria-label="Fotografías de la condición">
+        <button id="condiciones-lightbox-cerrar" type="button" class="absolute top-3 right-3 z-10 rounded-full bg-white/15 p-3 text-white text-xl hover:bg-white/30" aria-label="Cerrar fotografías">✕</button>
+        <button id="condiciones-lightbox-anterior" type="button" class="absolute left-2 sm:left-5 z-10 rounded-full bg-white/15 px-3 py-2 text-white text-3xl hover:bg-white/30" aria-label="Fotografía anterior">‹</button>
+        <div class="relative inline-flex max-w-full">
+            <img id="condiciones-lightbox-imagen" src="" alt="Fotografía de condición insegura" class="max-w-full object-contain rounded-lg shadow-2xl" style="max-height:85vh">
+            <span id="condiciones-lightbox-contador" class="absolute top-2 left-2 rounded bg-black/70 px-2.5 py-1.5 text-sm font-semibold text-white"></span>
+        </div>
+        <button id="condiciones-lightbox-siguiente" type="button" class="absolute right-2 sm:right-5 z-10 rounded-full bg-white/15 px-3 py-2 text-white text-3xl hover:bg-white/30" aria-label="Fotografía siguiente">›</button>
+    </div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js" integrity="sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js" integrity="sha384-Emf5ZVIUiarAdhkgtqK+5/Z5qIvM6QoVrS+qAVtfyZVuD5lIHrac0me485+Antp0" crossorigin="anonymous"></script>
@@ -1155,6 +1208,7 @@
     <script src="vendor/jszip/jszip.min.js"></script>
     <script src="vendor/pptxgenjs/pptxgen.min.js"></script>
     <script src="app.js?v=62"></script>
+    <script src="condiciones.js?v=5"></script>
     <script src="exportar-actos-pptx.js?v=2"></script>
     <script src="push-jefe.js?v=2"></script>
     <script src="carta-rrll.js?v=15"></script>
