@@ -36,7 +36,7 @@ const Cierres = (() => {
     }
 
     function salir() {
-        registros = null;
+        invalidarLista();
         maestro.clear();
         const token = tokenActual();
         localStorage.removeItem(claveSesion);
@@ -49,22 +49,45 @@ const Cierres = (() => {
         if (!token) throw Error(sinServicio);
         const datos = await enviar({ accion, ...parametros, nombre: usuarioActual.nombre, token });
         if (datos.vencida) {
-            registros = null;
+            invalidarLista();
             throw Error(sinServicio);
         }
         return datos;
     }
 
-    async function cargar(forzar = false) {
-        if (!forzar && registros) return registros;
+    let pendiente, sesionLista, actualizado = 0, version = 0;
+
+    function invalidarLista() {
+        version++;
+        registros = pendiente = sesionLista = null;
+    }
+
+    async function descargar(id) {
         const lista = [];
         while (true) {
-            const tramo = await api('listar', { inicio: lista.length });
+            const tramo = await api('listar', { inicio: lista.length, limite: 1000 });
+            if (id !== version || sesionLista !== tokenActual()) throw Error(sinServicio);
             lista.push(...tramo);
+            // Older servers cap responses at 250 rows.
             if (tramo.length < 250) break;
         }
         registros = lista.filter(c => !/senati/i.test(c.gerencia));
+        actualizado = Date.now();
         return registros;
+    }
+
+    async function cargar(forzar = false) {
+        const token = tokenActual();
+        if (sesionLista !== token) invalidarLista();
+        if (!token) throw Error(sinServicio);
+        if (pendiente) return pendiente;
+        if (!forzar && registros && Date.now() - actualizado < 60000) return registros;
+        sesionLista = token;
+        const id = version;
+        pendiente = descargar(id).finally(() => {
+            if (id === version) pendiente = null;
+        });
+        return pendiente;
     }
 
     function opciones() {
@@ -91,7 +114,7 @@ const Cierres = (() => {
             c.estado_actual !== 'Anulado' &&
             filtros.every(k => !el('c-' + k).value || el('c-' + k).value === c[k]) &&
             (!desde || c.plazo >= desde) && (!hasta || (c.plazo && c.plazo <= hasta)) &&
-            [c.codigo, c.hallazgo, c.compromiso, c.descripcion].join(' ').toLowerCase().includes(buscar)
+            (!buscar || [c.codigo, c.hallazgo, c.compromiso, c.descripcion].join(' ').toLowerCase().includes(buscar))
         );
         const grupos = {
             Total: base,
@@ -122,12 +145,12 @@ const Cierres = (() => {
             <button data-paso="1" ${pagina + 1 >= paginas ? 'disabled' : ''}>Siguiente</button>` : '';
     }
 
-    async function mostrar() {
+    async function mostrar(forzar = false) {
         el('c-lista').innerHTML = '<p>Cargando compromisos…</p>';
         el('c-kpi').replaceChildren();
         el('c-paginas').replaceChildren();
         try {
-            await cargar(true);
+            await cargar(forzar);
             opciones();
             pagina = 0;
             dibujar();
@@ -216,7 +239,7 @@ const Cierres = (() => {
         const sinTexto = lista.filter(c => !c.compromiso).length;
         if (!confirm(`Actualizar ${lista.length} compromisos, incluidos ${sinTexto} sin texto. ¿Continuar?`)) return 'Carga cancelada.';
         const { total } = await api('guardar', { filas: lista });
-        registros = null;
+        invalidarLista();
         el('archivo-compromisos').value = '';
         return `${total} compromisos procesados. ${sinTexto} sin texto. Ya puedes revisar la carpeta de evidencias.`;
     }
@@ -288,6 +311,7 @@ Para reanudar o reintentar, vuelve a revisar la misma carpeta.`;
         } catch (error) {
             el('c-resumen').textContent = error.message + '\nPuedes volver a intentar la carga.';
         } finally {
+            invalidarLista();
             ocupado = false;
             el('c-pausa').hidden = true;
             el('avance-cierre').textContent = 'Ver resumen de carga';
@@ -296,7 +320,7 @@ Para reanudar o reintentar, vuelve a revisar la misma carpeta.`;
     }
 
     el('volver-cierres').onclick = () => cambiarVista('hallazgos');
-    el('recargar-cierres').onclick = mostrar;
+    el('recargar-cierres').onclick = () => mostrar(true);
     el('subir-compromisos').onclick = () => importar(importarExcel);
     el('subir-carpeta').onclick = () => importar(importarFotos);
     el('avance-cierre').onclick = () => el('c-carga').showModal();
@@ -317,7 +341,7 @@ Para reanudar o reintentar, vuelve a revisar la misma carpeta.`;
         if (b.dataset.grupo) { filtro = b.dataset.grupo; pagina = 0; dibujar(); }
         if (b.dataset.paso) { pagina += Number(b.dataset.paso); dibujar(); }
     });
-    return { autenticar, salir, mostrar, invalidar: () => { registros = null; maestro.clear(); },
+    return { autenticar, salir, mostrar, invalidar: () => { invalidarLista(); maestro.clear(); },
         boton(fila) {
             const h = String(fila.COD_HALLAZGO);
             maestro.set(h, fila);

@@ -16,7 +16,7 @@ Deno.serve(async req => {
   if (req.method === "OPTIONS") return new Response("ok", { headers });
   if (req.method !== "POST") return fallo("Método no permitido");
   try {
-    const { accion, token, nombre, clave, filas, inicio, codigo, rutas } = await req.json();
+    const { accion, token, nombre, clave, filas, inicio, limite, codigo, rutas } = await req.json();
     if (accion === "sesion") {
       const { data, error } = await db.rpc("validar_acceso", { p_nombre: nombre, p_password: clave });
       if (error || data?.length !== 1 || data[0].nombre === "Relaciones Laborales" ||
@@ -53,7 +53,7 @@ Deno.serve(async req => {
       return q;
     };
     if (accion === "listar" && Number.isSafeInteger(inicio) && inicio >= 0) {
-      const { data, error } = await visibles().order("codigo").range(inicio, inicio + 249);
+      const { data, error } = await visibles().order("codigo").range(inicio, inicio + (limite === 1000 ? 999 : 249));
       if (error) throw error;
       return enviar(data);
     }
