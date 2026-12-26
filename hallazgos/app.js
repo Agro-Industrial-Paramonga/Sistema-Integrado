@@ -2,7 +2,7 @@
 // VARIABLES GLOBALES
 // ==========================================
 let miGrafico = null;
-let modoActualGrafico = 'por-anio';
+let modoActualGrafico = 'por-gerencia';
 let paginaActual = 1;
 const registrosPorPagina = 20;
 let totalRegistros = 0;
@@ -20,7 +20,7 @@ let mesActosSeleccionado = new Date().getMonth() + 1;
 let anioActosSeleccionado = 2026;
 let mesFaltasSeleccionado = 0; // 0 = todos los meses
 const medidasRRLLPorHallazgo = new Map();
-let anioFaltasSeleccionado = 0; // 0 = todos los años (acumulado)
+let anioFaltasSeleccionado = 2026;
 
 // ============ RRLL ============
 let usuarioRRLL = null;
@@ -36,7 +36,7 @@ let rrllFeriados = [];
 let rrllBloqueActual = 1;
 let rrllBorrador = null;
 
-const RRLL_FECHA_INICIO = '2026-09-01';
+const RRLL_FECHA_INICIO = '2025-01-01';
 const RRLL_DESC_EVENTO  = 'Acto Subestandar';
 const RRLL_DESC_EMPRESA = 'AGRO INDUSTRIAL PARAMONGA SA';
 const RRLL_DIAS_DESCARGO = 3;
@@ -54,11 +54,17 @@ const GERENCIAS_ACCESO_TOTAL = [
     'GERENCIA GENERAL',
     'GERENCIA LEGAL Y RELAC LABORAL'
 ];
+// Excluir la gerencia de las lecturas sin alterar el maestro ni las filas sin gerencia.
+function consultarHallazgosVisibles(columnas, opciones) {
+    return supabaseClient.from('hallazgos').select(columnas, opciones)
+        .or('DESC_AREA.is.null,DESC_AREA.not.ilike.*senati*');
+}
+
 const GERENCIAS_EXCLUIDAS = [
     'Relaciones Laborales',
     'GERENCIA LEGAL Y RELAC LABORAL'
 ];
-const ANIOS_EXCLUIDOS = ['2023'];
+const ANIOS_OPERATIVOS = ['2025', '2026'];
 
 const CORRECCIONES_ORTOGRAFICAS = {
     'FABRICA':                        'FÁBRICA',
@@ -134,11 +140,17 @@ function puedeSubirExcel() {
     return esAdminReal();
 }
 
-function excluirAnios(q) {
-    ANIOS_EXCLUIDOS.forEach(a => {
-        q = q.not('"FECHA_ACONTECIMIENTO"', 'like', `%/${a}%`);
-    });
-    return q;
+function anioPermitido(valor) {
+    return ANIOS_OPERATIVOS.includes(String(valor)) ? String(valor) : '2026';
+}
+
+function configurarAnio(selector, valor = '2026') {
+    selector.replaceChildren(...ANIOS_OPERATIVOS.map(a => new Option(a, a)));
+    selector.value = anioPermitido(valor);
+}
+
+function filtrarAnio(q, anio = document.getElementById('filtro-anio').value) {
+    return q.like('"FECHA_ACONTECIMIENTO"', '%/' + anioPermitido(anio) + '%');
 }
 
 function embellecer(texto) {
@@ -279,7 +291,8 @@ async function cargarOpcionesLogin() {
         .select('gerencia_key')
         .eq('es_admin', false)
         .eq('es_gerente', true)
-        .not('gerencia_key', 'is', null);
+        .not('gerencia_key', 'is', null)
+        .not('gerencia_key', 'ilike', '%senati%');
     if (error) { console.error(error); return; }
 
     const gerencias = [...new Set(data.map(d => d.gerencia_key))].sort();
@@ -329,9 +342,7 @@ async function intentarLogin() {
         return;
     }
 
-    const { data, error } = await supabaseClient.rpc('validar_acceso', {
-        p_nombre: nombre, p_password: password
-    });
+    const { data, error } = await Cierres.autenticar(nombre, password);
 
     if (error || !data || data.length === 0) {
         errorBox.textContent = 'Credenciales incorrectas.';
@@ -346,6 +357,7 @@ async function intentarLogin() {
     }
 
     usuarioActual = {
+        tokenHallazgos: data[0].tokenHallazgos,
         nombre:       data[0].nombre,
         gerencia_key: data[0].gerencia_key,
         es_gerente:   data[0].es_gerente,
@@ -368,17 +380,15 @@ async function intentarLoginAdmin() {
         return;
     }
 
-    const { data, error } = await supabaseClient.rpc('validar_acceso', {
-        p_nombre: NOMBRE_ADMIN, p_password: password
-    });
+    const { data, error } = await Cierres.autenticar(NOMBRE_ADMIN, password);
 
-    if (error || !data || data.length === 0) {
+    if (error || !data?.[0]?.es_admin) {
         errorBox.textContent = 'Contraseña incorrecta.';
         errorBox.classList.remove('hidden');
         return;
     }
 
-    usuarioActual = { nombre: data[0].nombre, esAdmin: true };
+    usuarioActual = { nombre: data[0].nombre, esAdmin: true, tokenHallazgos: data[0].tokenHallazgos };
     localStorage.setItem('usuario', JSON.stringify(usuarioActual));
     sessionStorage.removeItem('usuario');
     await iniciarDashboard();
@@ -412,6 +422,7 @@ async function intentarLoginRRLL() {
 }
 
 async function cerrarSesion() {
+    Cierres.salir();
     // Le avisamos al sistema que elimine el celular de las notificaciones
     if (usuarioActual && window.__desregistrarPushJefe) {
         await window.__desregistrarPushJefe(usuarioActual);
@@ -493,6 +504,7 @@ async function aplicarRestriccionesUsuario() {
 function cambiarVista(vista) {
     if (vista === vistaActual) return;
     vistaActual = vista;
+    document.getElementById('vista-cierres').hidden = vista !== 'cierres';
 
     if ((vista === 'actos' || vista === 'condiciones') && !usuarioVeTodo()) {
         vistaActual = 'hallazgos';
@@ -512,6 +524,11 @@ function cambiarVista(vista) {
     tabH.classList.toggle('tab-btn-active', vista === 'hallazgos');
     tabA.classList.toggle('tab-btn-active', vista === 'actos');
     tabC.classList.toggle('tab-btn-active', vista === 'condiciones');
+    if (vista === 'cierres') {
+        configurarAnio(document.getElementById('c-anio'), obtenerFiltros().anio);
+        Cierres.mostrar();
+        return;
+    }
     if (vista === 'condiciones') {
         window.cargarVistaCondiciones?.();
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -619,7 +636,7 @@ function renderizarBotonesAnioActos() {
     const cont = document.getElementById('anios-actos');
     if (!cont) return;
 
-    const anios = [2025, 2026];
+    const anios = ANIOS_OPERATIVOS.map(Number);
     cont.innerHTML = '';
 
     anios.forEach(anio => {
@@ -632,6 +649,7 @@ function renderizarBotonesAnioActos() {
         btn.addEventListener('click', () => {
             if (anioActosSeleccionado === anio) return;
             anioActosSeleccionado = anio;
+            actosTodosCache = null;
             const hoy = new Date();
             const anioHoy = hoy.getFullYear();
             const mesHoy  = hoy.getMonth() + 1;
@@ -678,28 +696,33 @@ function renderizarBotonesMesActos() {
 // ==========================================
 // 7. FILTROS
 // ==========================================
+// Las consultas de estadísticas pueden superar el límite de filas de PostgREST.
+async function todasLasFilasHallazgos(consulta) {
+    const filas = [];
+    consulta = consulta.order('id');
+    for (let desde = 0; ; desde += 1000) {
+        const { data, error } = await consulta.range(desde, desde + 999);
+        if (error) return { data: [], error };
+        filas.push(...data);
+        if (data.length < 1000) return { data: filas, error: null };
+    }
+}
+
+// El panel y Condiciones comparten el universo de gerencias del selector.
+function consultarHallazgosPanel(columnas, opciones) {
+    return consultarHallazgosVisibles(columnas, opciones)
+        .not('"DESC_AREA"', 'is', null)
+        .neq('"DESC_AREA"', '')
+        .not('"DESC_AREA"', 'in', '(' + GERENCIAS_EXCLUIDAS.map(g => JSON.stringify(g)).join(',') + ')');
+}
+
 async function cargarFiltros() {
-    let qFechas = supabaseClient.from('hallazgos').select('"FECHA_ACONTECIMIENTO"').neq('"ESTADO"', 'Anulado');
-    qFechas = excluirAnios(qFechas);
-    const { data: fechas } = await qFechas;
+    configurarAnio(document.getElementById('filtro-anio'));
 
-    const anios = [...new Set(fechas.map(f => {
-        const partes = (f.FECHA_ACONTECIMIENTO || '').split('/');
-        return partes[2] ? partes[2].substring(0, 4) : null;
-    }).filter(Boolean))]
-      .filter(a => !ANIOS_EXCLUIDOS.includes(a))
-      .sort();
-
-    const selAnio = document.getElementById('filtro-anio');
-    selAnio.innerHTML = '<option value="">Todos</option>';
-    anios.forEach(a => selAnio.innerHTML += `<option value="${a}">${a}</option>`);
-
-    let qGer = supabaseClient.from('hallazgos').select('"DESC_AREA"').not('"DESC_AREA"', 'is', null).neq('"ESTADO"', 'Anulado');
-    qGer = excluirAnios(qGer);
-    const { data: gerencias } = await qGer;
+    let qGer = consultarHallazgosPanel('"DESC_AREA"').neq('"ESTADO"', 'Anulado');
+    const { data: gerencias } = await todasLasFilasHallazgos(qGer);
 
     const gerenciasUnicas = [...new Set(gerencias.map(g => g.DESC_AREA))]
-        .filter(g => !GERENCIAS_EXCLUIDAS.includes(g))
         .sort();
     const selGerencia = document.getElementById('filtro-gerencia');
     selGerencia.innerHTML = '<option value="">Todas</option>';
@@ -714,20 +737,54 @@ async function actualizarFiltroAreas() {
     const valorPrevio = selArea.value;
     selArea.innerHTML = '<option value="">Todas</option>';
 
-    let query = supabaseClient.from('hallazgos').select('"DESC_SECCION"').not('"DESC_SECCION"', 'is', null).neq('"ESTADO"', 'Anulado');
-    query = excluirAnios(query);
+    let query = consultarHallazgosPanel('"DESC_SECCION"').not('"DESC_SECCION"', 'is', null).neq('"ESTADO"', 'Anulado');
     if (gerencia) query = query.eq('"DESC_AREA"', gerencia);
 
-    const { data } = await query;
+    const { data } = await todasLasFilasHallazgos(query);
     const areasUnicas = [...new Set(data.map(a => a.DESC_SECCION))].sort();
     areasUnicas.forEach(a => selArea.innerHTML += `<option value="${a}">${embellecer(a)}</option>`);
 
     if (areasUnicas.includes(valorPrevio)) selArea.value = valorPrevio;
 }
 
+// Muestra por descripción del maestro del 25/12/2026. No modifica la prioridad.
+const muestraCampo = {
+    2025: new Set([5681, 6469, 7355, 7356, 7360, 7361, 7363]),
+    2026: new Set([7925, 7934, 7940, 9101, 9115, 9118, 9144])
+};
+
+let campoCompleto = false;
+const controlCampo = document.getElementById('control-campo');
+controlCampo.onclick = () => {
+    campoCompleto = !campoCompleto;
+    mesSeleccionado = '';
+    refrescarTodo();
+};
+
+function codigosCampo({anio, evento, estado, gerencia}) {
+    if ((evento && evento !== 'Condicion Subestandar') ||
+        (estado && estado !== 'Abierto') ||
+        (gerencia && gerencia !== 'GERENCIA DE CAMPO')) return null;
+    return muestraCampo[anio];
+}
+
+function filtrarPanel(q) {
+    q = aplicarFiltroSeccion(q);
+    const codigos = codigosCampo(obtenerFiltros());
+    if (!codigos || campoCompleto) return q;
+    // Mantener las otras gerencias, los actos y las condiciones cerradas.
+    return q.or([
+        'DESC_AREA.neq.GERENCIA DE CAMPO',
+        'DESC_EVENTO.neq.Condicion Subestandar',
+        'DESC_EVENTO.is.null',
+        'ESTADO.neq.Abierto',
+        'COD_HALLAZGO.in.(' + [...codigos].join(',') + ')'
+    ].join(','));
+}
+
 function obtenerFiltros() {
     return {
-        anio: document.getElementById('filtro-anio').value,
+        anio: anioPermitido(document.getElementById('filtro-anio').value),
         evento: eventoSeleccionado,
         estado: estadoSeleccionado,
         gerencia: document.getElementById('filtro-gerencia').value,
@@ -742,31 +799,42 @@ async function cargarDashboard() {
     try {
         const { anio, evento, estado, gerencia, area } = obtenerFiltros();
 
-        let queryTotal = supabaseClient.from('hallazgos').select('*', { count: 'exact', head: true }).neq('"ESTADO"', 'Anulado');
-        let queryCerrados = supabaseClient.from('hallazgos').select('*', { count: 'exact', head: true }).eq('"ESTADO"', 'Cerrado');
-        let queryPendientes = supabaseClient.from('hallazgos').select('*', { count: 'exact', head: true }).eq('"ESTADO"', 'Abierto');
+        const muestra = codigosCampo(obtenerFiltros());
 
-        queryTotal = excluirAnios(queryTotal);
-        queryCerrados = excluirAnios(queryCerrados);
-        queryPendientes = excluirAnios(queryPendientes);
+        controlCampo.hidden = !muestra;
+        controlCampo.textContent = campoCompleto ? 'Ver selecci\u00f3n' : 'Ver todas';
+        document.getElementById('etiqueta-total').textContent = muestra && !campoCompleto
+            ? 'Hallazgos seleccionados' : 'Total Hallazgos';
 
-        const aplicarFiltros = (q) => {
-            if (anio) q = q.like('"FECHA_ACONTECIMIENTO"', `%/${anio}%`);
+        let queryTotal = consultarHallazgosPanel('*', { count: 'exact', head: true });
+        let queryCerrados = consultarHallazgosPanel('*', { count: 'exact', head: true }).eq('"ESTADO"', 'Cerrado');
+        let queryPendientes = consultarHallazgosPanel('*', { count: 'exact', head: true }).eq('"ESTADO"', 'Abierto');
+
+        queryTotal = filtrarAnio(queryTotal);
+        queryCerrados = filtrarAnio(queryCerrados);
+        queryPendientes = filtrarAnio(queryPendientes);
+
+        const aplicarFiltros = (q, completo = false) => {
+            q = q.neq('"ESTADO"', 'Anulado');
             if (evento) q = q.eq('"DESC_EVENTO"', evento);
             if (estado) q = q.eq('"ESTADO"', estado);
             if (gerencia) q = q.eq('"DESC_AREA"', gerencia);
             if (area) q = q.eq('"DESC_SECCION"', area);
-            q = aplicarFiltroSeccion(q);
-            return q;
+            return completo ? aplicarFiltroSeccion(q) : filtrarPanel(q);
         };
 
-        const [resTotal, resCerrados, resPendientes] = await Promise.all([
-            aplicarFiltros(queryTotal), aplicarFiltros(queryCerrados), aplicarFiltros(queryPendientes)
+        const [resTotal, resCerrados, resPendientes, globalCampo] = await Promise.all([
+            aplicarFiltros(queryTotal), aplicarFiltros(queryCerrados), aplicarFiltros(queryPendientes),
+            muestra && !campoCompleto ? aplicarFiltros(filtrarAnio(consultarHallazgosPanel('*', { count: 'exact', head: true })), true) : null
         ]);
 
-        if (resTotal.error) throw resTotal.error;
+        for (const resultado of [resTotal, resCerrados, resPendientes, globalCampo]) {
+            if (resultado?.error) throw resultado.error;
+        }
 
         const total = resTotal.count || 0;
+        document.getElementById('alcance-campo').textContent = globalCampo
+            ? `${total} de ${globalCampo.count} en gerencias visibles` : 'Gerencias visibles';
         const cerrados = resCerrados.count || 0;
         const pendientes = resPendientes.count || 0;
         const porcentaje = total > 0 ? ((cerrados / total) * 100).toFixed(2) : 0;
@@ -805,64 +873,25 @@ async function dibujarGrafico() {
     const anioActual = new Date().getFullYear();
     const mesActual = new Date().getMonth() + 1;
 
-    if (!anio) {
-        modoActualGrafico = 'por-anio';
-        btnVolver.classList.add('hidden');
-        titulo.textContent = 'Hallazgos por Año';
-        subtitulo.textContent = gerencia || area
-            ? `Total por año · ${embellecer(gerencia || area)}`
-            : 'Haz clic en un año para explorar las gerencias';
-
-        let q = supabaseClient.from('hallazgos').select('"FECHA_ACONTECIMIENTO","ESTADO"').neq('"ESTADO"', 'Anulado').range(0, 9999);
-        q = excluirAnios(q);
-        if (evento) q = q.eq('"DESC_EVENTO"', evento);
-        if (estado) q = q.eq('"ESTADO"', estado);
-        if (gerencia) q = q.eq('"DESC_AREA"', gerencia);
-        if (area) q = q.eq('"DESC_SECCION"', area);
-        q = aplicarFiltroSeccion(q);
-
-        const { data, error } = await q;
-        if (error) { console.error(error); return; }
-
-        const porAnio = {};
-        data.forEach(h => {
-            const partes = (h.FECHA_ACONTECIMIENTO || '').split('/');
-            const a = partes[2] ? partes[2].substring(0, 4) : null;
-            const m = parseInt(partes[1]);
-            if (!a || !m) return;
-            if (ANIOS_EXCLUIDOS.includes(a)) return;
-            if (parseInt(a) === anioActual && m > mesActual) return;
-            if (!porAnio[a]) porAnio[a] = { c: 0, p: 0 };
-            if (h.ESTADO === 'Cerrado') porAnio[a].c++;
-            if (h.ESTADO === 'Abierto') porAnio[a].p++;
-        });
-
-        const anios = Object.keys(porAnio).sort();
-        pintarGrafico(anios, anios.map(a => porAnio[a].c), anios.map(a => porAnio[a].p), false, 'por-anio');
-        return;
-    }
-
     const esAnioActual = parseInt(anio) === anioActual;
     const mesLimite = esAnioActual ? mesActual : 12;
     const sufijoAcum = esAnioActual ? ` (Ene–${nombreMes(mesLimite)})` : '';
 
     if (!gerencia && !area) {
         modoActualGrafico = 'por-gerencia';
-        btnVolver.classList.remove('hidden');
+        btnVolver.classList.add('hidden');
         titulo.textContent = `Hallazgos por Gerencia · ${anio}`;
         subtitulo.textContent = `Acumulado${sufijoAcum} · Haz clic en una gerencia para ver sus áreas`;
 
-        let q = supabaseClient.from('hallazgos')
-            .select('"FECHA_ACONTECIMIENTO","ESTADO","DESC_AREA"')
-            .like('"FECHA_ACONTECIMIENTO"', `%/${anio}%`)
-            .not('"DESC_AREA"', 'is', null)
-            .neq('"ESTADO"', 'Anulado').range(0, 9999);
-        q = excluirAnios(q);
+        let q = consultarHallazgosPanel('"FECHA_ACONTECIMIENTO","ESTADO","DESC_AREA"')
+
+            .neq('"ESTADO"', 'Anulado');
+        q = filtrarAnio(q);
         if (evento) q = q.eq('"DESC_EVENTO"', evento);
         if (estado) q = q.eq('"ESTADO"', estado);
-        q = aplicarFiltroSeccion(q);
+        q = filtrarPanel(q);
 
-        const { data, error } = await q;
+        const { data, error } = await todasLasFilasHallazgos(q);
         if (error) { console.error(error); return; }
 
         const porG = {};
@@ -885,18 +914,16 @@ async function dibujarGrafico() {
         titulo.textContent = `Hallazgos por Área · ${embellecer(gerencia)}`;
         subtitulo.textContent = `Acumulado${sufijoAcum} · Haz clic en un área para ver su tendencia mensual`;
 
-        let q = supabaseClient.from('hallazgos')
-            .select('"FECHA_ACONTECIMIENTO","ESTADO","DESC_SECCION"')
-            .like('"FECHA_ACONTECIMIENTO"', `%/${anio}%`)
+        let q = consultarHallazgosPanel('"FECHA_ACONTECIMIENTO","ESTADO","DESC_SECCION"')
             .eq('"DESC_AREA"', gerencia)
             .not('"DESC_SECCION"', 'is', null)
-            .neq('"ESTADO"', 'Anulado').range(0, 9999);
-        q = excluirAnios(q);
+            .neq('"ESTADO"', 'Anulado');
+        q = filtrarAnio(q);
         if (evento) q = q.eq('"DESC_EVENTO"', evento);
         if (estado) q = q.eq('"ESTADO"', estado);
-        q = aplicarFiltroSeccion(q);
+        q = filtrarPanel(q);
 
-        const { data, error } = await q;
+        const { data, error } = await todasLasFilasHallazgos(q);
         if (error) { console.error(error); return; }
 
         const porA = {};
@@ -923,17 +950,16 @@ async function dibujarGrafico() {
             subtitulo.textContent = `Acumulado${sufijoAcum} · Haz clic en un mes para filtrar la tabla`;
         }
 
-        let q = supabaseClient.from('hallazgos')
-            .select('"FECHA_ACONTECIMIENTO","ESTADO"')
-            .like('"FECHA_ACONTECIMIENTO"', `%/${anio}%`)
+        let q = consultarHallazgosPanel('"FECHA_ACONTECIMIENTO","ESTADO"')
             .eq('"DESC_SECCION"', area)
-            .neq('"ESTADO"', 'Anulado').range(0, 9999);
-        q = excluirAnios(q);
+            .neq('"ESTADO"', 'Anulado');
+        q = filtrarAnio(q);
+        if (gerencia) q = q.eq('"DESC_AREA"', gerencia);
         if (evento) q = q.eq('"DESC_EVENTO"', evento);
         if (estado) q = q.eq('"ESTADO"', estado);
-        q = aplicarFiltroSeccion(q);
+        q = filtrarPanel(q);
 
-        const { data, error } = await q;
+        const { data, error } = await todasLasFilasHallazgos(q);
         if (error) { console.error(error); return; }
 
         const porMes = {};
@@ -1094,10 +1120,7 @@ function pintarGrafico(labels, dataC, dataP, esAcumulado, modo) {
 // 10. CLIC EN BARRAS
 // ==========================================
 async function manejarClickBarra(modo, label) {
-    if (modo === 'por-anio') {
-        document.getElementById('filtro-anio').value = label;
-        mesSeleccionado = '';
-    } else if (modo === 'por-gerencia') {
+    if (modo === 'por-gerencia') {
         if (!usuarioVeTodo()) return;
         document.getElementById('filtro-gerencia').value = label;
         await actualizarFiltroAreas();
@@ -1124,16 +1147,6 @@ document.getElementById('btn-volver-grafico').addEventListener('click', async ()
         if (usuarioVeTodo()) document.getElementById('filtro-gerencia').value = '';
         document.getElementById('filtro-area').value = '';
         await actualizarFiltroAreas();
-        if (!usuarioVeTodo()) {
-            document.getElementById('filtro-gerencia').value = usuarioActual.gerencia_key;
-            if (!usuarioActual.es_gerente && usuarioActual.desc_seccion) {
-                document.getElementById('filtro-area').value = usuarioActual.desc_seccion;
-            }
-        }
-    } else if (modoActualGrafico === 'por-gerencia') {
-        document.getElementById('filtro-anio').value = '';
-        if (usuarioVeTodo()) document.getElementById('filtro-gerencia').value = '';
-        document.getElementById('filtro-area').value = '';
         if (!usuarioVeTodo()) {
             document.getElementById('filtro-gerencia').value = usuarioActual.gerencia_key;
             if (!usuarioActual.es_gerente && usuarioActual.desc_seccion) {
@@ -1170,14 +1183,11 @@ async function cargarTabla() {
         const { anio, evento, estado, gerencia, area } = obtenerFiltros();
         const offset = (paginaActual - 1) * registrosPorPagina;
 
-        let q = supabaseClient
-            .from('hallazgos')
-            .select('"COD_HALLAZGO","FECHA_ACONTECIMIENTO","DESC_SECCION","ESTADO","DESC_EVENTO","ACONTECIMIENTO","USR_RESPONSABLE","USR_REASIGNADO"', { count: 'exact' })
+        let q = consultarHallazgosPanel('"COD_HALLAZGO","FECHA_ACONTECIMIENTO","DESC_SECCION","ESTADO","DESC_EVENTO","ACONTECIMIENTO","USR_RESPONSABLE","USR_REASIGNADO","MEDIDA","FECHA_CIERRE","USR_CIERRE"', { count: 'exact' })
             .neq('"ESTADO"', 'Anulado');
 
-        q = excluirAnios(q);
+        q = filtrarAnio(q);
 
-        if (anio) q = q.like('"FECHA_ACONTECIMIENTO"', `%/${anio}%`);
         if (mesSeleccionado !== '') {
             const mesStr = String(mesSeleccionado).padStart(2, '0');
             q = q.like('"FECHA_ACONTECIMIENTO"', `%/${mesStr}/%`);
@@ -1187,7 +1197,7 @@ async function cargarTabla() {
         if (gerencia) q = q.eq('"DESC_AREA"', gerencia);
         if (area) q = q.eq('"DESC_SECCION"', area);
         if (searchTerm) q = q.ilike('"COD_HALLAZGO"', `%${searchTerm}%`);
-        q = aplicarFiltroSeccion(q);
+        q = filtrarPanel(q);
 
         const { data, count, error } = await q
             .order('"FECHA_ACONTECIMIENTO"', { ascending: false })
@@ -1211,7 +1221,7 @@ async function cargarTabla() {
         const cardsContainer = document.getElementById('tabla-cards');
 
         if (!data || data.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="8" class="text-center py-12 text-slate-400 text-sm">No se encontraron hallazgos</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="7" class="text-center py-12 text-slate-400 text-sm">No se encontraron hallazgos</td></tr>`;
             cardsContainer.innerHTML = `<div class="text-center py-12 text-slate-400 text-sm">No se encontraron hallazgos</div>`;
             return;
         }
@@ -1238,8 +1248,7 @@ async function cargarTabla() {
                     <p class="text-slate-500 text-[11px] leading-tight mt-0.5">${escaparHTML(h.USR_REASIGNADO || h.USR_RESPONSABLE || '') || ''}</p>
                     </td>
                     <td class="px-6 py-4 whitespace-nowrap">${generarBadge(h.ESTADO)}</td>
-                    <td class="px-6 py-4 whitespace-nowrap text-center">${botonFotosHallazgoHTML(h.COD_HALLAZGO)}</td>
-                    <td class="px-6 py-4 whitespace-nowrap text-center">${botonCampanaHTML(h)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-center">${Cierres.boton(h)} ${botonCampanaHTML(h)}</td>
                     <td class="px-6 py-4 text-slate-600 text-xs">${h.ACONTECIMIENTO || '-'}</td>
                 </tr>
             `;
@@ -1268,9 +1277,9 @@ async function cargarTabla() {
                         ${h.ACONTECIMIENTO || '-'}
                     </p>
                     <div class="flex items-center justify-between pt-2 border-t border-slate-100 mt-2">
-                        <span class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Fotos</span>
+                        <span class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Seguimiento</span>
                         <div class="flex items-center gap-2">
-                            ${botonFotosHallazgoHTML(h.COD_HALLAZGO)}
+                            ${Cierres.boton(h)}
                             ${botonCampanaHTML(h)}
                         </div>
                     </div>
@@ -1473,16 +1482,18 @@ async function init() {
             // Permitir administradores o usuarios normales
             if (parsed && (parsed.esAdmin === true || parsed.gerencia_key !== undefined)) {
                 usuarioActual = parsed;
-                await iniciarDashboard();
                 sesionRestaurada = true;
+                await iniciarDashboard();
             } else {
                 localStorage.removeItem('usuario');
                 sessionStorage.removeItem('usuario');
             }
         } catch (e) {
             console.error('Error al restaurar sesión AIP:', e);
-            localStorage.removeItem('usuario');
-            sessionStorage.removeItem('usuario');
+            if (!sesionRestaurada) {
+                localStorage.removeItem('usuario');
+                sessionStorage.removeItem('usuario');
+            }
         }
     }
 
@@ -1529,6 +1540,72 @@ if (btnToggleExcel) {
     });
 }
 
+function prepararExcelHallazgos(hoja) {
+    const campos = {
+        COD_HALLAZGO: 'Código', FECHA_REGISTRO: 'Fecha Registro',
+        FECHA_ACONTECIMIENTO: 'Fecha Acontecimiento', USR_REGISTRA: 'Registrado Por',
+        USR_AUTORIZADO: 'Autorizado Por', PRIORIDAD: 'Prioridad',
+        DESC_EVENTO: 'Evento', DESC_EMPRESA: 'Empresa', DESC_AREA: 'Área',
+        DESC_SECCION: 'Sección', USR_RESPONSABLE: 'Responsable', USR_REASIGNADO: 'Reasignado',
+        ACONTECIMIENTO: 'Acontecimiento', MEDIDA: 'Medida Correctiva',
+        NRO_DOC: 'Nro. Documento', TRABAJADOR: 'Trabajador',
+        FECHA_CIERRE: 'Fecha Cierre', USR_CIERRE: 'Usuario Cierre',
+        ESTADO: 'Estado', DESC_PELIGRO: 'Peligros', DESC_RIESGOS: 'Riesgos'
+    };
+    const normalizar = valor => String(valor ?? '').trim().normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[\s_.]+/g, ' ');
+    const alias = new Map();
+    for (const [campo, titulo] of Object.entries(campos)) {
+        alias.set(normalizar(campo), campo);
+        alias.set(normalizar(titulo), campo);
+    }
+
+    if (!hoja?.['!ref']) throw new Error('La primera hoja está vacía.');
+    const inicio = XLSX.utils.decode_range(hoja['!ref']).s.r;
+    // Leer por posición para detectar encabezados repetidos y conservar el formato visible.
+    const filas = XLSX.utils.sheet_to_json(hoja, { header: 1, raw: false, blankrows: true });
+    const indices = new Map();
+    const errores = [];
+    filas[0].forEach((titulo, i) => {
+        const clave = normalizar(titulo);
+        // Estos campos pertenecen al sistema y nunca se sobrescriben desde Excel.
+        if (['ID', 'CREATED AT', 'DESCRIPCION ACTO'].includes(clave)) return;
+        const campo = alias.get(clave);
+        if (!campo) {
+            if (clave) errores.push('Columna desconocida: ' + titulo);
+        } else if (indices.has(campo)) {
+            errores.push('Columna repetida: ' + campos[campo]);
+        } else {
+            indices.set(campo, i);
+        }
+    });
+    const faltantes = Object.keys(campos).filter(c => !indices.has(c));
+    if (faltantes.length) errores.push('Faltan columnas: ' + faltantes.map(c => campos[c]).join(', '));
+    if (errores.length) throw new Error(errores.join('\n'));
+
+    const codigos = new Map();
+    const registros = [];
+    for (let i = 1; i < filas.length; i++) {
+        const fila = filas[i];
+        if (!fila.some(valor => String(valor ?? '').trim())) continue;
+        const numero = inicio + i + 1;
+        const sinTitulo = fila.findIndex((valor, j) => String(valor ?? '').trim() && !normalizar(filas[0][j]));
+        if (sinTitulo !== -1) throw new Error('Datos sin encabezado en ' + XLSX.utils.encode_col(sinTitulo) + numero);
+        const codigo = String(fila[indices.get('COD_HALLAZGO')] ?? '').trim();
+        if (!codigo) throw new Error('Falta el código en la fila ' + numero);
+        if (codigos.has(codigo)) {
+            throw new Error(`Código ${codigo} repetido en las filas ${codigos.get(codigo)} y ${numero}.`);
+        }
+        codigos.set(codigo, numero);
+        const registro = {};
+        for (const [campo, j] of indices) registro[campo] = fila[j] ?? null;
+        registro.COD_HALLAZGO = codigo;
+        registros.push(registro);
+    }
+    if (!registros.length) throw new Error('La primera hoja no contiene registros.');
+    return registros;
+}
+
 document.getElementById('btnSubirExcel').addEventListener('click', async () => {
     if (!puedeSubirExcel()) {
         alert("⛔ No tienes permisos para subir el Excel. Solo Seguridad Industrial puede hacerlo.");
@@ -1549,64 +1626,36 @@ document.getElementById('btnSubirExcel').addEventListener('click', async () => {
     btn.textContent = 'Procesando...';
     btn.classList.add('opacity-70', 'cursor-not-allowed');
 
-    const reader = new FileReader();
+    let etapa = 'No se pudo leer el Excel';
+    try {
+        const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+        etapa = 'Revisa la primera hoja del Excel';
+        const registros = prepararExcelHallazgos(workbook.Sheets[workbook.SheetNames[0]]);
+        etapa = 'Error al actualizar Hallazgos';
+        const { error } = await supabaseClient.from('hallazgos')
+            .upsert(registros, { onConflict: 'COD_HALLAZGO', ignoreDuplicates: false });
+        if (error) throw error;
 
-    reader.onload = async (e) => {
-        try {
-            const data = new Uint8Array(e.target.result);
-            const workbook = XLSX.read(data, { type: 'array' });
-            const firstSheetName = workbook.SheetNames[0];
-            const worksheet = workbook.Sheets[firstSheetName];
-            let jsonData = XLSX.utils.sheet_to_json(worksheet);
-
-            if (jsonData.length === 0) {
-                alert("⚠️ El archivo Excel está vacío o no tiene el formato correcto.");
-                return;
-            }
-
-            jsonData = jsonData.map(row => {
-                const filaLimpia = {};
-                Object.keys(row).forEach(key => {
-                    const nombreColumna = key.trim();
-                    if (nombreColumna !== '' && nombreColumna.toLowerCase() !== 'id') {
-                        filaLimpia[nombreColumna] = row[key];
-                    }
-                });
-                return filaLimpia;
-            });
-
-            const { error } = await supabaseClient
-                .from('hallazgos')
-                .upsert(jsonData, {
-                    onConflict: 'COD_HALLAZGO',
-                    ignoreDuplicates: false
-                });
-
-            if (error) {
-                console.error("Error detallado de Supabase:", error);
-                alert(`❌ Error al actualizar: ${error.message}\n\nVerifica que los nombres de las columnas del Excel coincidan exactamente con los de la base de datos y que 'COD_HALLAZGO' sea UNIQUE.`);
-            } else {
-                alert(`✅ ¡Base de datos actualizada correctamente!\n\nSe procesaron ${jsonData.length} registros.`);
-                actosTodosCache = null;
-                await refrescarTodo();
-                if (vistaActual === 'actos') {
-                    if (subVistaActos === 'faltas') cargarRankingFaltas();
-                    else cargarActosInseguros();
-                }
-                fileInput.value = '';
-                excelPanelContent.classList.add('hidden');
-            }
-        } catch (err) {
-            console.error("Error al procesar el archivo:", err);
-            alert("❌ Hubo un error al leer el archivo Excel.");
-        } finally {
-            btn.disabled = false;
-            btn.textContent = textoOriginal;
-            btn.classList.remove('opacity-70', 'cursor-not-allowed');
+        etapa = 'Datos guardados. No se pudo refrescar la vista';
+        campoCompleto = false;
+        Cierres.invalidar();
+        await window.invalidarCondiciones?.(vistaActual === 'condiciones');
+        fileInput.value = '';
+        excelPanelContent.classList.add('hidden');
+        actosTodosCache = null;
+        await refrescarTodo();
+        if (vistaActual === 'actos') {
+            if (subVistaActos === 'faltas') cargarRankingFaltas();
+            else cargarActosInseguros();
         }
-    };
-
-    reader.readAsArrayBuffer(file);
+        alert(`✅ Base de datos actualizada. Se procesaron ${registros.length} registros.`);
+    } catch (err) {
+        alert(`❌ ${etapa}:\n${err.message || err}`);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = textoOriginal;
+        btn.classList.remove('opacity-70', 'cursor-not-allowed');
+    }
 });
 
 // ==========================================
@@ -1632,14 +1681,14 @@ function botonFotosHallazgoHTML(hallazgoId) {
         <button type="button"
                 class="btn-fotos-hallazgo ${total > 0 ? 'tiene-fotos' : ''}"
                 data-hallazgo-id="${escaparAttr(hallazgoId)}"
-                title="Ver fotos">
+                aria-haspopup="dialog" title="Fotos iniciales, compromisos y evidencias de cierre">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                       d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path>
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                       d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path>
             </svg>
-            <span>${total}</span>
+            <span>${total}</span> · Ver detalle
         </button>
     `;
 }
@@ -1698,7 +1747,7 @@ async function comprimirImagenHallazgo(file, maxWidth = 1400, calidad = 0.78) {
 }
 
 function abrirModalFotosHallazgo(hallazgoId) {
-    fotosHallazgoCtx.hallazgoId = hallazgoId;
+    fotosHallazgoCtx = { hallazgoId, fotoId: null };
     document.getElementById('foto-hallazgo-input').value = '';
     renderFotosHallazgoModal();
     const m = document.getElementById('modal-fotos-hallazgo');
@@ -1712,6 +1761,18 @@ function cerrarModalFotosHallazgo() {
     m.classList.add('hidden');
     m.classList.remove('flex');
     fotosHallazgoCtx.hallazgoId = null;
+}
+
+function controlesFotos(indiceFoto, totalFotos) {
+    return totalFotos > 1 ? `
+    <button type="button" class="acto-foto-nav acto-foto-prev" data-dir="-1" aria-label="Foto anterior">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"/></svg>
+    </button>
+    <button type="button" class="acto-foto-nav acto-foto-next" data-dir="1" aria-label="Foto siguiente">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
+    </button>
+    <span class="acto-foto-contador" data-contador aria-live="polite">${indiceFoto + 1} / ${totalFotos}</span>
+` : '';
 }
 
 function renderFotosHallazgoModal() {
@@ -1741,57 +1802,82 @@ function renderFotosHallazgoModal() {
         return;
     }
 
-    const puedeBorrar = esAdminReal();
-    grid.innerHTML = '';
-    fotos.forEach((f, idx) => {
-        const url = urlFotoHallazgo(f.storage_path);
-        const item = document.createElement('div');
-        item.className = 'relative aspect-square rounded-xl overflow-hidden bg-slate-100 group';
-        const esDestacada = f.destacada === true;
-        item.innerHTML = `
-            <img src="${url}"
-                 alt="${escaparAttr(f.nombre)}"
-                 loading="${idx === 0 ? 'eager' : 'lazy'}"
-                 decoding="async"
-                 fetchpriority="${idx === 0 ? 'high' : 'low'}"
-                 class="w-full h-full object-cover cursor-zoom-in transition group-hover:scale-105"
-                 data-lightbox-url="${escaparAttr(url)}">
-            ${puedeBorrar ? `
-                <button type="button"
-                        class="foto-destacada-star ${esDestacada ? 'activa' : ''}"
-                        data-star-id="${escaparAttr(f.id)}"
-                        data-star-hallazgo="${escaparAttr(hallazgoId)}"
-                        title="${esDestacada ? 'Foto destacada' : 'Marcar como destacada'}">★</button>
+    const actual = fotos.findIndex(f => f.id === fotosHallazgoCtx.fotoId);
+    const indice = actual < 0 ? 0 : actual;
+    const foto = fotos[indice];
+    fotosHallazgoCtx.fotoId = foto.id;
+    const url = escaparAttr(urlFotoHallazgo(foto.storage_path));
+    grid.innerHTML = `
+        <div class="foto-inicial">
+            <img src="${url}" alt="Foto ${indice + 1} del hallazgo ${escaparAttr(hallazgoId)}"
+                 decoding="async" class="cursor-zoom-in" data-lightbox-url="${url}">
+            ${controlesFotos(indice, fotos.length)}
+            ${esAdminReal() ? `
                 <button type="button"
                         class="absolute top-2 right-2 w-7 h-7 rounded-full bg-slate-900/70 hover:bg-red-600 text-white flex items-center justify-center text-xs backdrop-blur-sm transition"
-                        data-delete-id="${escaparAttr(f.id)}"
-                        data-delete-path="${escaparAttr(f.storage_path)}"
-                        title="Eliminar">✕</button>
+                        data-delete-id="${escaparAttr(foto.id)}"
+                        data-delete-path="${escaparAttr(foto.storage_path)}"
+                        aria-label="Eliminar foto actual" title="Eliminar foto actual">✕</button>
             ` : ''}
-            ${esDestacada && !puedeBorrar ? `
-                <span class="absolute top-2 left-2 w-7 h-7 rounded-full bg-amber-400 text-white flex items-center justify-center text-sm shadow-lg">★</span>
-            ` : ''}
-        `;
-        grid.appendChild(item);
-    });
+        </div>`;
 }
 
+function cambiarFotoHallazgo(paso) {
+    const fotos = imagenesHallazgosCache.filter(f => f.hallazgo_id === fotosHallazgoCtx.hallazgoId);
+    if (fotos.length < 2) return;
+    const actual = fotos.findIndex(f => f.id === fotosHallazgoCtx.fotoId);
+    fotosHallazgoCtx.fotoId = fotos[(actual + paso + fotos.length) % fotos.length].id;
+    renderFotosHallazgoModal();
+    document.querySelector(`#fotos-hallazgo-grid [data-dir="${paso}"]`)?.focus({ preventScroll: true });
+}
+
+document.getElementById('fotos-hallazgo-grid').addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    cambiarFotoHallazgo(e.key === 'ArrowLeft' ? -1 : 1);
+});
+
 document.getElementById('fotos-hallazgo-grid').addEventListener('click', (e) => {
-    const star = e.target.closest('button[data-star-id]');
-    if (star) return marcarDestacada(star.dataset.starHallazgo, star.dataset.starId);
+    const flecha = e.target.closest('button[data-dir]');
+    if (flecha) return cambiarFotoHallazgo(Number(flecha.dataset.dir));
     const img = e.target.closest('img[data-lightbox-url]');
     if (img) return abrirLightboxHallazgo(img.dataset.lightboxUrl);
     const btn = e.target.closest('button[data-delete-id]');
     if (btn) return eliminarFotoHallazgo(btn.dataset.deleteId, btn.dataset.deletePath);
 });
 
-document.getElementById('tabla-body').addEventListener('click', (e) => {
-    const btn = e.target.closest('.btn-fotos-hallazgo');
-    if (btn) abrirModalFotosHallazgo(btn.dataset.hallazgoId);
+// Compartir los mismos controles con la galería de Actos Inseguros.
+const panelFotos = document.getElementById('fotos-hallazgo-panel');
+const origenFotos = panelFotos.parentElement;
+const visorFotos = document.getElementById('lightbox-hallazgo');
+const origenVisor = visorFotos.parentElement;
+const dialogoDetalle = document.getElementById('c-detalle');
+
+async function integrarFotosHallazgo(id) {
+    fotosHallazgoCtx = { hallazgoId: id, fotoId: null };
+    document.getElementById('foto-hallazgo-input').value = '';
+    document.getElementById('c-iniciales').append(panelFotos);
+    dialogoDetalle.append(visorFotos);
+    renderFotosHallazgoModal();
+    await cargarImagenesHallazgos([id]);
+    if (dialogoDetalle.open && fotosHallazgoCtx.hallazgoId === id) {
+        renderFotosHallazgoModal();
+        actualizarContadoresFotosEnTabla();
+    }
+}
+
+dialogoDetalle.addEventListener('cancel', e => {
+    if (!visorFotos.classList.contains('hidden')) {
+        e.preventDefault();
+        cerrarLightboxHallazgo();
+    }
 });
-document.getElementById('tabla-cards').addEventListener('click', (e) => {
-    const btn = e.target.closest('.btn-fotos-hallazgo');
-    if (btn) abrirModalFotosHallazgo(btn.dataset.hallazgoId);
+dialogoDetalle.addEventListener('close', () => {
+    if (dialogoDetalle.open) return;
+    cerrarLightboxHallazgo();
+    origenVisor.append(visorFotos);
+    origenFotos.append(panelFotos);
+    fotosHallazgoCtx.hallazgoId = null;
 });
 
 function abrirLightboxHallazgo(url) {
@@ -1875,7 +1961,7 @@ document.getElementById('foto-hallazgo-input').addEventListener('change', async 
 
 document.addEventListener('paste', async (e) => {
     const modal = document.getElementById('modal-fotos-hallazgo');
-    if (!modal || modal.classList.contains('hidden')) return;
+    if (!dialogoDetalle.open && modal.classList.contains('hidden')) return;
     if (!esAdminReal()) return;
     if (!fotosHallazgoCtx.hallazgoId) return;
 
@@ -1908,27 +1994,6 @@ async function eliminarFotoHallazgo(fotoId, storagePath) {
     if (vistaActual === 'actos' && subVistaActos === 'indicadores') renderGridActos();
 }
 
-async function marcarDestacada(hallazgoId, fotoId) {
-    if (!esAdminReal()) return;
-
-    await supabaseClient
-        .from('imagenes_hallazgos')
-        .update({ destacada: false })
-        .eq('hallazgo_id', hallazgoId);
-
-    await supabaseClient
-        .from('imagenes_hallazgos')
-        .update({ destacada: true })
-        .eq('id', fotoId);
-
-    imagenesHallazgosCache.forEach(i => {
-        if (i.hallazgo_id === hallazgoId) i.destacada = (i.id === fotoId);
-    });
-
-    renderFotosHallazgoModal();
-    if (vistaActual === 'actos' && subVistaActos === 'indicadores') renderGridActos();
-}
-
 function suscribirRealtimeFotosHallazgos() {
     if (realtimeFotosActivo) return;
     realtimeFotosActivo = true;
@@ -1951,7 +2016,7 @@ function suscribirRealtimeFotosHallazgos() {
                     imagenesHallazgosCache = imagenesHallazgosCache.filter(i => i.id !== payload.old.id);
                 }
                 actualizarContadoresFotosEnTabla();
-                if (!document.getElementById('modal-fotos-hallazgo').classList.contains('hidden')) {
+                if (fotosHallazgoCtx.hallazgoId) {
                     renderFotosHallazgoModal();
                 }
                 if (vistaActual === 'actos' && subVistaActos === 'indicadores') renderGridActos();
@@ -1966,8 +2031,6 @@ let actosTodosCache = null;
 let actosDelMesCache = [];
 let editarActoCtx = { hallazgoId: null };
 const MOSTRAR_MEDIDA_DISCIPLINARIA = false;
-const ANIO_ACTOS = 2026;
-const ANIO_ACTOS_ANTERIOR = 2025;
 
 async function cargarActosInseguros() {
     await cargarKPIActos();
@@ -1979,9 +2042,7 @@ function aplicarVisibilidadMesesKPI() {
     const anioHoy = hoy.getFullYear();
     const mesHoy  = hoy.getMonth() + 1;
 
-    let mesLimite = 12;
-    if (anioHoy === ANIO_ACTOS) mesLimite = mesHoy;
-    else if (anioHoy > ANIO_ACTOS) mesLimite = 12;
+    const mesLimite = anioHoy === anioActosSeleccionado ? mesHoy : 12;
 
     for (let i = 1; i <= 12; i++) {
         const mostrar = i <= mesLimite;
@@ -1994,21 +2055,22 @@ function aplicarVisibilidadMesesKPI() {
 }
 
 async function cargarKPIActos() {
-    const { data, error } = await supabaseClient
-        .from('hallazgos')
-        .select('"FECHA_ACONTECIMIENTO","ESTADO"')
+    const periodo = anioActosSeleccionado;
+    const consulta = consultarHallazgosVisibles('"FECHA_ACONTECIMIENTO","ESTADO"')
         .eq('"DESC_EVENTO"', 'Acto Subestandar')
-        .neq('"ESTADO"', 'Anulado')
-        .range(0, 9999);
+        .neq('"ESTADO"', 'Anulado');
+    const { data, error } = await todasLasFilasHallazgos(filtrarAnio(consulta, periodo));
 
     if (error) { console.error('Error KPI actos:', error); return; }
 
+    if (periodo !== anioActosSeleccionado) return;
+    document.getElementById('kpi-identificados').textContent = 'Hallazgos identificados ' + periodo;
+    document.getElementById('kpi-cerrados').textContent = 'Hallazgos cerrados ' + periodo;
     aplicarVisibilidadMesesKPI();
 
     const result = {
-        2025:       Array(12).fill(0),
-        iden2026:   Array(12).fill(0),
-        cerr2026:   Array(12).fill(0),
+        identificados:   Array(12).fill(0),
+        cerrados:   Array(12).fill(0),
         pct:        Array(12).fill(0)
     };
 
@@ -2016,33 +2078,28 @@ async function cargarKPIActos() {
         const { anio, mes } = parsearFechaHallazgo(h.FECHA_ACONTECIMIENTO);
         if (!anio || !mes) return;
         const idx = mes - 1;
-        if (anio === String(ANIO_ACTOS_ANTERIOR)) {
-            result[2025][idx]++;
-        } else if (anio === String(ANIO_ACTOS)) {
-            result.iden2026[idx]++;
-            if (h.ESTADO === 'Cerrado') result.cerr2026[idx]++;
+        if (anio === String(periodo)) {
+            result.identificados[idx]++;
+            if (h.ESTADO === 'Cerrado') result.cerrados[idx]++;
         }
     });
 
     for (let i = 0; i < 12; i++) {
-        result.pct[i] = result.iden2026[i] > 0
-            ? (result.cerr2026[i] / result.iden2026[i]) * 100
+        result.pct[i] = result.identificados[i] > 0
+            ? (result.cerrados[i] / result.identificados[i]) * 100
             : 0;
     }
 
     for (let i = 1; i <= 12; i++) {
-        setKpiText(`2025-${i}`, result[2025][i-1]);
-        setKpiText(`iden-${i}`, result.iden2026[i-1]);
-        setKpiText(`cerr-${i}`, result.cerr2026[i-1]);
+        setKpiText(`iden-${i}`, result.identificados[i-1]);
+        setKpiText(`cerr-${i}`, result.cerrados[i-1]);
         setKpiText(`pct-${i}`, result.pct[i-1].toFixed(1) + '%');
     }
 
-    const total2025 = result[2025].reduce((a,b) => a+b, 0);
-    const totalIden = result.iden2026.reduce((a,b) => a+b, 0);
-    const totalCerr = result.cerr2026.reduce((a,b) => a+b, 0);
+    const totalIden = result.identificados.reduce((a,b) => a+b, 0);
+    const totalCerr = result.cerrados.reduce((a,b) => a+b, 0);
     const totalPct = totalIden > 0 ? (totalCerr / totalIden) * 100 : 0;
 
-    setKpiText('2025-total', total2025);
     setKpiText('iden-total', totalIden);
     setKpiText('cerr-total', totalCerr);
     setKpiText('pct-total', totalPct.toFixed(1) + '%');
@@ -2054,13 +2111,13 @@ function setKpiText(key, valor) {
 }
 
 async function cargarActosDelMes(mes) {
+    const periodo = anioActosSeleccionado;
     if (!actosTodosCache) {
-        const { data, error } = await supabaseClient
-            .from('hallazgos')
-            .select('"COD_HALLAZGO","FECHA_ACONTECIMIENTO","DESC_SECCION","ACONTECIMIENTO","descripcion_acto"')
+        const { data, error } = await todasLasFilasHallazgos(filtrarAnio(consultarHallazgosVisibles('"COD_HALLAZGO","FECHA_ACONTECIMIENTO","DESC_SECCION","ACONTECIMIENTO","descripcion_acto"')
             .eq('"DESC_EVENTO"', 'Acto Subestandar')
             .neq('"ESTADO"', 'Anulado')
-            .order('"FECHA_ACONTECIMIENTO"', { ascending: true });
+            .order('"FECHA_ACONTECIMIENTO"', { ascending: true }), periodo));
+        if (periodo !== anioActosSeleccionado) return;
 
         if (error) {
             console.error('Error cargando actos:', error);
@@ -2162,15 +2219,7 @@ function renderGridActos() {
                           </svg>
                        </div>`
                 }
-                ${totalFotos > 1 ? `
-                    <button type="button" class="acto-foto-nav acto-foto-prev" data-dir="-1" aria-label="Foto anterior">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"/></svg>
-                    </button>
-                    <button type="button" class="acto-foto-nav acto-foto-next" data-dir="1" aria-label="Foto siguiente">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
-                    </button>
-                    <span class="acto-foto-contador" data-contador>${indiceFoto + 1} / ${totalFotos}</span>
-                ` : ''}
+                ${controlesFotos(indiceFoto, totalFotos)}
                 ${admin ? `
                     <button type="button" class="acto-card-btn-edit" data-action="fotos" title="Gestionar fotos">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2583,7 +2632,7 @@ function renderizarFiltrosFaltas() {
     if (!cont || !sel) return;
 
     cont.innerHTML = '';
-    [{ valor: 0, texto: 'Todos' }, { valor: 2025, texto: '2025' }, { valor: 2026, texto: '2026' }].forEach(op => {
+    ANIOS_OPERATIVOS.map(texto => ({ valor: Number(texto), texto })).forEach(op => {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'tab-btn ' + (anioFaltasSeleccionado === op.valor ? 'tab-btn-active' : '');
@@ -2619,20 +2668,16 @@ async function cargarRankingFaltas() {
         };
     }
 
-    let consulta = supabaseClient
-        .from('hallazgos')
-        .select('"COD_HALLAZGO"')
+    let consulta = consultarHallazgosVisibles('"COD_HALLAZGO"')
         .eq('"DESC_EVENTO"', 'Acto Subestandar')
         .neq('"ESTADO"', 'Anulado');
 
-    if (anioFaltasSeleccionado) {
-        const sufijoFecha = mesFaltasSeleccionado
-            ? `/${String(mesFaltasSeleccionado).padStart(2, '0')}/${anioFaltasSeleccionado}`
-            : `/${anioFaltasSeleccionado}`;
-        consulta = consulta.like('"FECHA_ACONTECIMIENTO"', `%${sufijoFecha}%`);
+    consulta = filtrarAnio(consulta, anioFaltasSeleccionado);
+    if (mesFaltasSeleccionado) {
+        consulta = consulta.like('"FECHA_ACONTECIMIENTO"', '%/' + String(mesFaltasSeleccionado).padStart(2, '0') + '/%');
     }
 
-    const { data: actos, error: errA } = await consulta;
+    const { data: actos, error: errA } = await todasLasFilasHallazgos(consulta);
 
     if (errA) { console.error(errA); renderRankingFaltas([]); return; }
 
@@ -2665,9 +2710,7 @@ function renderRankingFaltas(ranking) {
 
     if (ranking.length === 0) {
         let periodo;
-        if (!anioFaltasSeleccionado) {
-            periodo = 'todo lo acumulado';
-        } else if (mesFaltasSeleccionado) {
+        if (mesFaltasSeleccionado) {
             periodo = NOMBRES_MES_FALTAS[mesFaltasSeleccionado] + ' ' + anioFaltasSeleccionado;
         } else {
             periodo = 'el año ' + anioFaltasSeleccionado;
@@ -2728,7 +2771,7 @@ async function abrirModalMedidaAccion(faltaId, faltaNombre, cantidad) {
 
     document.getElementById('modal-medida-titulo').textContent = faltaNombre;
     document.getElementById('modal-medida-sub').textContent =
-        cantidad === 1 ? '1 incidencia en 2026' : `${cantidad} incidencias en 2026`;
+        `${cantidad} ${cantidad === 1 ? 'incidencia' : 'incidencias'} en ${anioFaltasSeleccionado}`;
 
     const m = document.getElementById('modal-medida-accion');
     m.classList.remove('hidden');
@@ -3069,7 +3112,7 @@ async function iniciarPanelRRLL() {
 /* ==========================================
    FILTRO POR AÑO Y MES (Relaciones Laborales)
    Solo permite periodos desde RRLL_FECHA_INICIO
-   (setiembre 2026) hasta el mes actual.
+   hasta el último mes disponible del año elegido.
    ========================================== */
 let rrllFiltroAnio = '';
 let rrllFiltroMes = '';
@@ -3078,21 +3121,13 @@ function inicializarFiltrosRRLL() {
     const selAnio = document.getElementById('rrll-filtro-anio');
     if (!selAnio) return;
 
-    const [anioIni] = RRLL_FECHA_INICIO.split('-').map(Number);
-    const anioHoy = new Date().getFullYear();
-    const ultimo = Math.max(anioHoy, anioIni);
-
-    selAnio.innerHTML = '';
-    for (let a = anioIni; a <= ultimo; a++) {
-        selAnio.innerHTML += `<option value="${a}">${a}</option>`;
-    }
-    selAnio.value = String(anioHoy >= anioIni ? anioHoy : anioIni);
-    rrllFiltroAnio = selAnio.value;
+    configurarAnio(selAnio);
+    rrllFiltroAnio = anioPermitido(selAnio.value);
 
     actualizarMesesRRLL();
 
     selAnio.addEventListener('change', () => {
-        rrllFiltroAnio = selAnio.value;
+        rrllFiltroAnio = anioPermitido(selAnio.value);
         actualizarMesesRRLL();
         rrllPaginaActual = 1;
         cargarTablaRRLL();
@@ -3189,8 +3224,7 @@ async function cargarTablaRRLL() {
         const mesFiltro = rrllFiltroMes || mesIni;
         const sufijoFecha = `/${String(mesFiltro).padStart(2, '0')}/${anioFiltro}`;
 
-        let q = supabaseClient.from('hallazgos')
-            .select('"COD_HALLAZGO","FECHA_ACONTECIMIENTO","DESC_AREA","DESC_SECCION","ACONTECIMIENTO","TRABAJADOR","NRO_DOC"', { count: 'exact' })
+        let q = consultarHallazgosVisibles('"COD_HALLAZGO","FECHA_ACONTECIMIENTO","DESC_AREA","DESC_SECCION","ACONTECIMIENTO","TRABAJADOR","NRO_DOC"', { count: 'exact' })
             .neq('"ESTADO"', 'Anulado')
             .eq('"DESC_EVENTO"', RRLL_DESC_EVENTO)
             .eq('"DESC_EMPRESA"', RRLL_DESC_EMPRESA)
@@ -3215,7 +3249,7 @@ async function cargarTablaRRLL() {
         const tbody = document.getElementById('relaciones-tabla-body');
 
         if (!data || data.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="9" class="text-center py-12 text-slate-400 text-sm">No se encontraron actos desde Septiembre 2026</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="9" class="text-center py-12 text-slate-400 text-sm">No se encontraron actos para el período seleccionado</td></tr>`;
             return;
         }
         const hallazgoIds = data.map(h => h.COD_HALLAZGO);
@@ -3423,17 +3457,21 @@ async function cargarPanelAvisos() {
         if (data.length === 0) { panel.classList.add('hidden'); return; }
 
         const ids = data.map(v => v.hallazgo_id);
-        const { data: hallazgos } = await supabaseClient
-            .from('hallazgos')
-            .select('"COD_HALLAZGO","TRABAJADOR","NRO_DOC","DESC_AREA"')
+        const { data: hallazgos } = await consultarHallazgosVisibles('"COD_HALLAZGO","TRABAJADOR","NRO_DOC","DESC_AREA"')
             .in('"COD_HALLAZGO"', ids);
 
         const hallazgosMap = {};
         (hallazgos || []).forEach(h => { hallazgosMap[h.COD_HALLAZGO] = h; });
 
-        contador.textContent = data.length;
-        lista.innerHTML = data.map(c => {
-            const h = hallazgosMap[c.hallazgo_id] || {};
+        const avisosVisibles = data.filter(c => hallazgosMap[c.hallazgo_id]);
+        contador.textContent = avisosVisibles.length;
+        if (!avisosVisibles.length) {
+            panel.classList.add('hidden');
+            lista.replaceChildren();
+            return;
+        }
+        lista.innerHTML = avisosVisibles.map(c => {
+            const h = hallazgosMap[c.hallazgo_id];
             return `<div class="bg-white border border-amber-200 rounded-lg p-3 flex justify-between items-center gap-3 cursor-pointer hover:bg-amber-50 transition" onclick="abrirDrawerRRLL('${escaparAttr(c.hallazgo_id)}')">
                 <div class="flex-1 min-w-0">
                     <p class="text-xs font-bold text-slate-800 truncate">${escaparHTML(h.TRABAJADOR) || 'Trabajador'}</p>
@@ -3549,8 +3587,7 @@ async function abrirDrawerRRLL(codHallazgo) {
     rrllBloqueActual = 1;
     window._rrllBloqueInicializado = false;
     try {
-        const { data: hallazgo, error: errH } = await supabaseClient.from('hallazgos')
-            .select('"COD_HALLAZGO","FECHA_ACONTECIMIENTO","DESC_AREA","DESC_SECCION","ACONTECIMIENTO","TRABAJADOR","NRO_DOC"')
+        const { data: hallazgo, error: errH } = await consultarHallazgosVisibles('"COD_HALLAZGO","FECHA_ACONTECIMIENTO","DESC_AREA","DESC_SECCION","ACONTECIMIENTO","TRABAJADOR","NRO_DOC"')
             .eq('"COD_HALLAZGO"', codHallazgo).single();
         if (errH) throw errH;
 
@@ -4568,11 +4605,11 @@ async function abrirModalHistorialTrabajador(nombre, dni) {
     modal.classList.add('flex');
 
     try {
-        let q = supabaseClient.from('hallazgos')
-            .select('"COD_HALLAZGO","FECHA_ACONTECIMIENTO","DESC_AREA","DESC_SECCION","ACONTECIMIENTO","ESTADO"')
+        let q = consultarHallazgosVisibles('"COD_HALLAZGO","FECHA_ACONTECIMIENTO","DESC_AREA","DESC_SECCION","ACONTECIMIENTO","ESTADO"')
             .eq('"DESC_EVENTO"', 'Acto Subestandar')
             .neq('"ESTADO"', 'Anulado');
 
+        q = filtrarAnio(q, rrllFiltroAnio);
         if (dni) q = q.eq('"NRO_DOC"', dni);
         else if (nombre) q = q.eq('"TRABAJADOR"', nombre);
 

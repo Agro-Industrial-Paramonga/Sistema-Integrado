@@ -36,13 +36,13 @@
         });
     }
 
-    async function consultarTodos() {
+    async function consultarAnio(anio) {
         const filas = [];
         for (let desde = 0; ; desde += 1000) {
-            const { data, error } = await supabaseClient.from('hallazgos')
-                .select('"COD_HALLAZGO","FECHA_ACONTECIMIENTO","ESTADO","DESC_EVENTO","ACONTECIMIENTO","descripcion_acto"')
+            const { data, error } = await consultarHallazgosVisibles('"COD_HALLAZGO","FECHA_ACONTECIMIENTO","ESTADO","DESC_EVENTO","ACONTECIMIENTO","descripcion_acto"')
                 .eq('"DESC_EVENTO"', 'Acto Subestandar')
                 .neq('"ESTADO"', 'Anulado')
+                .like('"FECHA_ACONTECIMIENTO"', '%/' + anioPermitido(anio) + '%')
                 .order('"FECHA_ACONTECIMIENTO"', { ascending: true })
                 .range(desde, desde + 999);
             if (error) throw error;
@@ -122,8 +122,7 @@
         const meses = Array.from({ length: mes }, (_, i) => i + 1);
         const identificados = meses.map(m => filas.filter(f => { const p = parsearFechaHallazgo(f.FECHA_ACONTECIMIENTO); return p.anio === String(anio) && p.mes === m; }).length);
         const cerrados = meses.map(m => filas.filter(f => { const p = parsearFechaHallazgo(f.FECHA_ACONTECIMIENTO); return p.anio === String(anio) && p.mes === m && f.ESTADO === 'Cerrado'; }).length);
-        const anteriores = meses.map(m => filas.filter(f => { const p = parsearFechaHallazgo(f.FECHA_ACONTECIMIENTO); return p.anio === String(anio - 1) && p.mes === m; }).length);
-        const totales = [anteriores, identificados, cerrados].map(a => a.reduce((s, n) => s + n, 0));
+        const totales = [identificados, cerrados].map(a => a.reduce((s, n) => s + n, 0));
         const porcentaje = (a, b) => b ? `${(a / b * 100).toFixed(1)}%` : '0.0%';
 
         const x0 = 0.88, y0 = 2.35, labelW = 2.65, totalW = 1.55;
@@ -135,16 +134,16 @@
         celda(slide, 'Meses', x0, y0 + 0.4, labelW, h, { align: 'left' });
         meses.forEach((m, i) => celda(slide, MESES_CORTOS_PPT[m - 1], x0 + labelW + i * colW, y0 + 0.4, colW, h, { bold: true }));
         const filasTabla = [
-            [`Hallazgos ${anio - 1}`, anteriores, totales[0]],
-            [`Hallazgos identificados ${anio}`, identificados, totales[1]],
-            [`Hallazgos cerrados ${anio}`, cerrados, totales[2]],
-            ['% de cumplimiento mensual', meses.map((_, i) => porcentaje(cerrados[i], identificados[i])), porcentaje(totales[2], totales[1])]
+            [`Hallazgos identificados ${anio}`, identificados, totales[0]],
+            [`Hallazgos cerrados ${anio}`, cerrados, totales[1]],
+            ['% de cumplimiento mensual', meses.map((_, i) => porcentaje(cerrados[i], identificados[i])), porcentaje(totales[1], totales[0])]
         ];
         filasTabla.forEach(([nombre, valores, total], ri) => {
+            const porcentajeFinal = ri === filasTabla.length - 1;
             const y = y0 + 0.74 + ri * h;
-            const fill = ri === 3 ? VERDE : (ri % 2 === 0 ? GRIS : BLANCO);
-            celda(slide, nombre, x0, y, labelW, h, { fill, align: 'left', bold: ri === 3 });
-            valores.forEach((v, i) => celda(slide, v, x0 + labelW + i * colW, y, colW, h, { fill, bold: ri === 3 }));
+            const fill = porcentajeFinal ? VERDE : (ri % 2 === 0 ? GRIS : BLANCO);
+            celda(slide, nombre, x0, y, labelW, h, { fill, align: 'left', bold: porcentajeFinal });
+            valores.forEach((v, i) => celda(slide, v, x0 + labelW + i * colW, y, colW, h, { fill, bold: porcentajeFinal }));
             celda(slide, total, x0 + ancho - totalW, y, totalW, h, { fill, bold: true });
         });
     }
@@ -186,7 +185,7 @@
         boton.textContent = 'Preparando PowerPoint…';
         try {
             if (typeof PptxGenJS === 'undefined') throw new Error('No se cargó el generador de PowerPoint.');
-            const filas = await consultarTodos();
+            const filas = await consultarAnio(anio);
             const actos = filas.filter(a => { const p = parsearFechaHallazgo(a.FECHA_ACONTECIMIENTO); return p.anio === String(anio) && p.mes === mes; });
             if (!actos.length) { alert(`No hay actos inseguros en ${MESES[mes - 1]} de ${anio}.`); return; }
             const fotosPorActo = await consultarFotos(actos);

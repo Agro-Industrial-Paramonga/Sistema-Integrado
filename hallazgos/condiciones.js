@@ -18,14 +18,29 @@
     let fotosPorCodigo = new Map();
     let visibles = [];
     let cargando = null;
+    let anioInicializado = false;
     let arrastre = null;
     let galeria = null;
     let overflowAnterior = '';
+    let mostrarTodas = false;
+    const alternar = document.createElement('button');
+    alternar.type = 'button';
+    alternar.className = 'ml-2 underline';
+    alternar.onclick = () => {
+        mostrarTodas = !mostrarTodas;
+        renderizar();
+    };
+
+    function seleccionCampo() {
+        return codigosCampo({ anio: anioEl.value, evento: 'Condicion Subestandar',
+            estado: estadoEl.value, gerencia: gerenciaEl.value });
+    }
 
     function claveOrden() {
         return 'aip-condiciones-orden-v1:' + JSON.stringify([
             gerenciaEl.value, areaEl.value, estadoEl.value,
-            ...(anioEl.value ? [anioEl.value] : [])
+            ...(anioEl.value ? [anioEl.value] : []),
+            ...(seleccionCampo() && !mostrarTodas ? ['muestra'] : [])
         ]);
     }
 
@@ -62,8 +77,7 @@
     async function consultarCondiciones() {
         const filas = [];
         for (let desde = 0; ; desde += 1000) {
-            const { data, error } = await supabaseClient.from('hallazgos')
-                .select('"COD_HALLAZGO","DESC_AREA","DESC_SECCION","ESTADO","ACONTECIMIENTO","FECHA_ACONTECIMIENTO","created_at"')
+            const { data, error } = await consultarHallazgosPanel('"COD_HALLAZGO","DESC_AREA","DESC_SECCION","ESTADO","ACONTECIMIENTO","FECHA_ACONTECIMIENTO","created_at"')
                 .eq('"DESC_EVENTO"', 'Condicion Subestandar')
                 .neq('"ESTADO"', 'Anulado')
                 .order('created_at', { ascending: false })
@@ -149,7 +163,7 @@
             (!gerenciaEl.value || c.DESC_AREA === gerenciaEl.value) &&
             (!areaEl.value || c.DESC_SECCION === areaEl.value) &&
             c.ESTADO === estadoEl.value &&
-            (!anioEl.value || parsearFechaHallazgo(c.FECHA_ACONTECIMIENTO).anio === anioEl.value)
+            parsearFechaHallazgo(c.FECHA_ACONTECIMIENTO).anio === anioPermitido(anioEl.value)
         ).sort((a, b) => {
             const ia = indice.get(String(a.COD_HALLAZGO));
             const ib = indice.get(String(b.COD_HALLAZGO));
@@ -158,11 +172,23 @@
             if (ib != null) return 1;
             return String(b.created_at || '').localeCompare(String(a.created_at || ''));
         });
+        const seleccion = seleccionCampo();
+        const total = visibles.length;
+        if (seleccion && !mostrarTodas) {
+            visibles = visibles.filter(c => c.DESC_AREA !== 'GERENCIA DE CAMPO' || seleccion.has(Number(c.COD_HALLAZGO)));
+        }
         contadorEl.textContent = `${visibles.length} ${visibles.length === 1 ? 'condición' : 'condiciones'}`;
+        if (seleccion) {
+            if (!mostrarTodas) contadorEl.textContent = `Selección de ${visibles.length} de ${total} condiciones`;
+            alternar.textContent = mostrarTodas ? 'Ver selección' : 'Ver todas';
+            contadorEl.append(alternar);
+        }
         tituloListaEl.textContent = abiertos ? 'Orden de prioridad' : 'Condiciones cerradas';
         listaEl.replaceChildren();
         if (!visibles.length) {
-            listaEl.innerHTML = '<p class="p-6 text-sm text-slate-500">No hay condiciones para estos filtros.</p>';
+            listaEl.innerHTML = total
+                ? '<p class="p-6 text-sm text-slate-500">La selección no incluye condiciones de esta área.</p>'
+                : '<p class="p-6 text-sm text-slate-500">No hay condiciones para estos filtros.</p>';
             return;
         }
         const fragmento = document.createDocumentFragment();
@@ -200,8 +226,10 @@
                 const gerencias = [...new Set(condiciones.map(c => c.DESC_AREA).filter(Boolean))].sort();
                 llenarSelect(gerenciaEl, gerencias, gerenciaEl.value);
                 actualizarAreas();
-                const anios = [...new Set(condiciones.map(c => parsearFechaHallazgo(c.FECHA_ACONTECIMIENTO).anio).filter(Boolean))].sort((a, b) => b.localeCompare(a));
-                llenarSelect(anioEl, anios, anioEl.value);
+                if (!anioInicializado) {
+                    configurarAnio(anioEl, document.getElementById('filtro-anio').value);
+                    anioInicializado = true;
+                }
             })().finally(() => { cargando = null; });
             try { await cargando; }
             catch (error) {
@@ -214,9 +242,18 @@
         renderizar();
     }
 
+    for (const filtro of [gerenciaEl, estadoEl, anioEl]) {
+        filtro.addEventListener('change', () => { mostrarTodas = false; });
+    }
     gerenciaEl.addEventListener('change', () => { actualizarAreas(); renderizar(); });
     areaEl.addEventListener('change', renderizar);
     estadoEl.addEventListener('change', renderizar);
+    window.invalidarCondiciones = async (visible = false) => {
+        mostrarTodas = false;
+        if (cargando) await cargando.catch(() => {});
+        condiciones = null;
+        if (visible) await cargar();
+    };
     anioEl.addEventListener('change', renderizar);
     listaEl.addEventListener('click', event => {
         const botonFoto = event.target.closest('.condicion-foto');

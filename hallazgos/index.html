@@ -205,17 +205,6 @@
         .carta-bloque:focus { background: #eef6ff; box-shadow: 0 0 0 2px #bfdbfe; }
         .carta-espacio { margin-top: 14px; }
 
-        .foto-destacada-star {
-            position: absolute; top: 8px; left: 8px;
-            width: 30px; height: 30px; border-radius: 50%;
-            background: rgba(15,23,42,.72); color: #fbbf24; border: none;
-            display: flex; align-items: center; justify-content: center;
-            cursor: pointer; backdrop-filter: blur(4px); transition: all .15s;
-            font-size: 14px; line-height: 1;
-        }
-        .foto-destacada-star:hover { background: rgba(251,191,36,.95); color: #fff; }
-        .foto-destacada-star.activa { background: #fbbf24; color: #fff; }
-
         .drawer-overlay {
             position: fixed; inset: 0; background: rgba(15, 23, 42, 0.4);
             backdrop-filter: blur(2px); z-index: 40;
@@ -476,12 +465,19 @@
                                     </svg>
                                 </button>
                             </div>
+                            <strong class="text-xs">1. Maestro de hallazgos</strong>
                             <input type="file" id="inputExcel" accept=".xlsx, .xls"
                                 class="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer border border-slate-200 rounded-lg p-1">
                             <button id="btnSubirExcel" class="w-full mt-3 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold py-2.5 rounded-xl transition shadow-lg shadow-emerald-600/20">
-                                Subir y Actualizar
+                                Actualizar maestro
                             </button>
-                            <p class="text-[10px] text-slate-400 mt-2 text-center">Sube el Excel con la misma estructura de la tabla</p>
+                            <p class="text-[10px] text-slate-400 mt-2 text-center">Acepta la Descarga Maestra y el formato anterior. Se importa la primera hoja con las 21 columnas.</p>
+                            <div class="cierre-ui carga-cierre">
+                                <label>2. Excel de compromisos<input type="file" accept=".xlsx,.xls" id="archivo-compromisos"></label>
+                                <button id="subir-compromisos">Actualizar compromisos</button>
+                                <label>3. Carpeta export_hallazgos_fotos<input type="file" webkitdirectory multiple id="carpeta-cierre"></label>
+                                <button id="subir-carpeta">Revisar y subir evidencias</button>
+                            </div>
                         </div>
                     </div>
                     <div class="text-right hidden md:block">
@@ -507,6 +503,33 @@
 
         <main class="max-w-[1600px] mx-auto px-3 sm:px-6 py-4 sm:py-8">
 
+            <div id="barra-cierre" class="cierre-ui">
+                <button id="avance-cierre" hidden>Ver carga</button>
+            </div>
+            <section class="cierre-ui" id="vista-cierres" hidden>
+                <div class="c-fila"><button id="volver-cierres">← Hallazgos</button><h2>Compromisos y evidencias</h2><button id="recargar-cierres">Actualizar</button></div>
+                <div id="c-filtros">
+                    <label>Año del hallazgo<select id="c-anio"></select></label>
+                    <label>Gerencia<select id="c-gerencia"></select></label>
+                    <label>Área<select id="c-area"></select></label>
+                    <label>Responsable<select id="c-responsable"></select></label>
+                    <label>Prioridad<select id="c-prioridad"></select></label>
+                    <label>Plazo desde<input type="date" id="c-desde"></label>
+                    <label>Plazo hasta<input type="date" id="c-hasta"></label>
+                    <label>Buscar<input type="search" id="c-buscar" placeholder="Código o texto"></label>
+                    <button id="c-limpiar">Limpiar filtros</button>
+                </div>
+                <div id="c-kpi"></div>
+                <div id="c-lista" aria-live="polite"></div>
+                <div class="c-fila" id="c-paginas"></div>
+            </section>
+            <dialog id="c-detalle" aria-labelledby="c-resumen-hallazgo" class="cierre-ui"><div class="c-fila"><h2 id="c-resumen-hallazgo"></h2><button data-cerrar>Cerrar ×</button></div><div id="c-ficha"></div></dialog>
+            <dialog id="c-carga" class="cierre-ui">
+                <div class="c-fila"><h2>Importación</h2><button data-cerrar>Ocultar ×</button></div>
+                <progress id="c-progreso" hidden></progress>
+                <p id="c-resumen" role="status"></p>
+                <div class="c-fila"><button id="c-informe" hidden>Descargar incidencias</button><button id="c-pausa" hidden>Pausar</button></div>
+            </dialog>
             <!-- VISTA 1: HALLAZGOS -->
             <div id="vista-hallazgos" class="space-y-4 sm:space-y-6">
                 <div class="relative bg-white rounded-2xl border border-slate-200 overflow-hidden">
@@ -527,7 +550,7 @@
                                 <div class="md:order-1">
                                     <label class="text-[10px] sm:text-xs font-extrabold text-slate-900 mb-1.5 sm:mb-2 block tracking-widest uppercase">Año</label>
                                     <select id="filtro-anio" class="w-full h-10 bg-slate-50 border border-slate-200 rounded-lg px-2 sm:px-3 text-xs sm:text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-transparent transition cursor-pointer hover:border-slate-300">
-                                        <option value="">Todos</option>
+                                        <option value="2025">2025</option><option value="2026" selected>2026</option>
                                     </select>
                                 </div>
                                 <div class="md:order-4">
@@ -552,9 +575,9 @@
                         <div class="absolute top-0 left-0 w-1 h-full bg-slate-800"></div>
                         <div class="flex justify-between items-start gap-2">
                             <div class="flex-1 min-w-0">
-                                <p class="text-[9px] sm:text-[11px] font-extrabold text-slate-900 tracking-widest uppercase mb-2 sm:mb-4">Total Hallazgos</p>
+                                <p class="text-[9px] sm:text-[11px] font-extrabold text-slate-900 tracking-widest uppercase mb-2 sm:mb-4" id="etiqueta-total">Total Hallazgos</p>
                                 <p class="text-2xl sm:text-4xl md:text-5xl font-bold text-slate-900 tracking-tight leading-none" id="stat-total">0</p>
-                                <p class="text-[10px] sm:text-xs text-slate-400 mt-2 sm:mt-3">Registro acumulado</p>
+                                <p class="text-[10px] sm:text-xs text-slate-400 mt-2 sm:mt-3"><span id="alcance-campo">Registro acumulado</span> <button hidden type="button" class="relative z-10 underline text-emerald-800" id="control-campo">Ver todas</button></p>
                             </div>
                             <img src="assets/total.png" alt="" class="h-7 w-7 sm:h-10 sm:w-10 object-contain opacity-90 mt-1 hidden xs:block">
                         </div>
@@ -640,13 +663,12 @@
                                     <th class="text-left px-6 py-3 font-semibold text-[11px] text-slate-500 tracking-widest uppercase whitespace-nowrap">Mes</th>
                                     <th class="text-left px-6 py-3 font-semibold text-[11px] text-slate-500 tracking-widest uppercase whitespace-nowrap">Área</th>
                                     <th class="text-left px-6 py-3 font-semibold text-[11px] text-slate-500 tracking-widest uppercase whitespace-nowrap">Estado</th>
-                                    <th class="text-center px-6 py-3 font-semibold text-[11px] text-slate-500 tracking-widest uppercase whitespace-nowrap">Fotos</th>
-                                    <th class="text-center px-6 py-3 font-semibold text-[11px] text-slate-500 tracking-widest uppercase whitespace-nowrap">Aviso</th>
+                                    <th class="text-center px-6 py-3 font-semibold text-[11px] text-slate-500 tracking-widest uppercase whitespace-nowrap">Seguimiento</th>
                                     <th class="text-left px-6 py-3 font-semibold text-[11px] text-slate-500 tracking-widest uppercase">Acontecimiento</th>
                                 </tr>
                             </thead>
                             <tbody id="tabla-body" class="divide-y divide-slate-100">
-                                <tr><td colspan="8" class="text-center py-12 text-slate-400 text-sm">Cargando hallazgos...</td></tr>
+                                <tr><td colspan="7" class="text-center py-12 text-slate-400 text-sm">Cargando hallazgos...</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -668,7 +690,7 @@
                 <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
                     <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
                         <h2 class="text-xl font-bold text-emerald-900">Condiciones Inseguras</h2>
-                        <span id="condiciones-contador" class="text-sm font-semibold text-emerald-800">0 condiciones</span>
+                        <span id="condiciones-contador" hidden></span>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                         <label class="text-xs font-semibold text-slate-600">Gerencia
@@ -681,7 +703,7 @@
                             <select id="condiciones-estado" class="mt-1 w-full h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800"><option value="Abierto">Abiertos</option><option value="Cerrado">Cerrados</option></select>
                         </label>
                         <label class="text-xs font-semibold text-slate-600">Año
-                            <select id="condiciones-anio" class="mt-1 w-full h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800"><option value="">Todos</option></select>
+                            <select id="condiciones-anio" class="mt-1 w-full h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800"><option value="2025">2025</option><option value="2026" selected>2026</option></select>
                         </label>
                     </div>
                 </div>
@@ -727,23 +749,7 @@
                                 </thead>
                                 <tbody id="kpi-actos-tbody" class="divide-y divide-slate-200">
                                     <tr class="hover:bg-slate-50">
-                                        <td class="px-3 py-2.5 font-semibold text-slate-700 border-r border-slate-200 whitespace-nowrap">Hallazgos 2025</td>
-                                        <td class="px-2 py-2.5 text-center text-slate-700 border-r border-slate-100" data-kpi="2025-1">0</td>
-                                        <td class="px-2 py-2.5 text-center text-slate-700 border-r border-slate-100" data-kpi="2025-2">0</td>
-                                        <td class="px-2 py-2.5 text-center text-slate-700 border-r border-slate-100" data-kpi="2025-3">0</td>
-                                        <td class="px-2 py-2.5 text-center text-slate-700 border-r border-slate-100" data-kpi="2025-4">0</td>
-                                        <td class="px-2 py-2.5 text-center text-slate-700 border-r border-slate-100" data-kpi="2025-5">0</td>
-                                        <td class="px-2 py-2.5 text-center text-slate-700 border-r border-slate-100" data-kpi="2025-6">0</td>
-                                        <td class="px-2 py-2.5 text-center text-slate-700 border-r border-slate-100" data-kpi="2025-7">0</td>
-                                        <td class="px-2 py-2.5 text-center text-slate-700 border-r border-slate-100" data-kpi="2025-8">0</td>
-                                        <td class="px-2 py-2.5 text-center text-slate-700 border-r border-slate-100" data-kpi="2025-9">0</td>
-                                        <td class="px-2 py-2.5 text-center text-slate-700 border-r border-slate-100" data-kpi="2025-10">0</td>
-                                        <td class="px-2 py-2.5 text-center text-slate-700 border-r border-slate-100" data-kpi="2025-11">0</td>
-                                        <td class="px-2 py-2.5 text-center text-slate-700 border-r border-slate-100" data-kpi="2025-12">0</td>
-                                        <td class="px-3 py-2.5 text-center font-bold text-emerald-700 bg-emerald-50" data-kpi="2025-total">0</td>
-                                    </tr>
-                                    <tr class="hover:bg-slate-50">
-                                        <td class="px-3 py-2.5 font-semibold text-slate-700 border-r border-slate-200 whitespace-nowrap">Hallazgos identificados 2026</td>
+                                        <td id="kpi-identificados" class="px-3 py-2.5 font-semibold text-slate-700 border-r border-slate-200 whitespace-nowrap">Hallazgos identificados 2026</td>
                                         <td class="px-2 py-2.5 text-center text-slate-700 border-r border-slate-100" data-kpi="iden-1">0</td>
                                         <td class="px-2 py-2.5 text-center text-slate-700 border-r border-slate-100" data-kpi="iden-2">0</td>
                                         <td class="px-2 py-2.5 text-center text-slate-700 border-r border-slate-100" data-kpi="iden-3">0</td>
@@ -759,7 +765,7 @@
                                         <td class="px-3 py-2.5 text-center font-bold text-emerald-700 bg-emerald-50" data-kpi="iden-total">0</td>
                                     </tr>
                                     <tr class="hover:bg-slate-50">
-                                        <td class="px-3 py-2.5 font-semibold text-slate-700 border-r border-slate-200 whitespace-nowrap">Hallazgos cerrados 2026</td>
+                                        <td id="kpi-cerrados" class="px-3 py-2.5 font-semibold text-slate-700 border-r border-slate-200 whitespace-nowrap">Hallazgos cerrados 2026</td>
                                         <td class="px-2 py-2.5 text-center text-slate-700 border-r border-slate-100" data-kpi="cerr-1">0</td>
                                         <td class="px-2 py-2.5 text-center text-slate-700 border-r border-slate-100" data-kpi="cerr-2">0</td>
                                         <td class="px-2 py-2.5 text-center text-slate-700 border-r border-slate-100" data-kpi="cerr-3">0</td>
@@ -1068,7 +1074,7 @@
                 </div>
                 <button onclick="cerrarModalFotosHallazgo()" class="text-slate-400 hover:text-slate-700 text-2xl leading-none p-1">×</button>
             </div>
-            <div class="px-5 py-4 overflow-y-auto flex-1">
+            <div id="fotos-hallazgo-panel" class="px-5 py-4 overflow-y-auto flex-1">
                 <div id="fotos-hallazgo-toolbar" class="mb-4 hidden">
                     <div class="flex items-center gap-3 flex-wrap">
                         <button id="btn-subir-foto-hallazgo" type="button"
@@ -1079,16 +1085,11 @@
                             </svg>
                             Subir foto
                         </button>
-                        <span class="text-xs text-slate-400 flex items-center gap-1">
-                            o pega con
-                            <kbd class="px-1.5 py-0.5 bg-slate-100 border border-slate-200 rounded text-[10px] font-mono">Ctrl</kbd>
-                            <span class="text-slate-300">+</span>
-                            <kbd class="px-1.5 py-0.5 bg-slate-100 border border-slate-200 rounded text-[10px] font-mono">V</kbd>
-                        </span>
+
                     </div>
                     <input type="file" id="foto-hallazgo-input" accept="image/*" class="hidden" multiple>
                 </div>
-                <div id="fotos-hallazgo-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3"></div>
+                <div id="fotos-hallazgo-grid" role="region" aria-label="Fotos iniciales"></div>
             </div>
         </div>
     </div>
@@ -1207,9 +1208,12 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous"></script>
     <script src="vendor/jszip/jszip.min.js"></script>
     <script src="vendor/pptxgenjs/pptxgen.min.js"></script>
-    <script src="app.js?v=62"></script>
-    <script src="condiciones.js?v=5"></script>
-    <script src="exportar-actos-pptx.js?v=2"></script>
+    <link rel="stylesheet" href="compromisos.css?v=4">
+    <script src="compromisos-datos.js?v=1"></script>
+    <script src="compromisos.js?v=10"></script>
+    <script src="app.js?v=77"></script>
+    <script src="condiciones.js?v=12"></script>
+    <script src="exportar-actos-pptx.js?v=5"></script>
     <script src="push-jefe.js?v=2"></script>
     <script src="carta-rrll.js?v=15"></script>
 
