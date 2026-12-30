@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Catálogo de EPPs · Consumo de EPPs</title>
+<link rel="stylesheet" href="css/estilos.css?v=1.3.8">
+</head>
+<body class="con-menu-lateral">
+
+<details class="menu-lateral" open>
+  <summary>Gestión de EPPs</summary>
+  <nav aria-label="Navegación principal">
+    <a href="index.html">Matriz</a>
+    <a href="consumo.html">Consumo por persona</a>
+    <a href="epps.html" class="activo" aria-current="page">Catálogo EPPs</a>
+    <a href="stock.html">Stock</a>
+    <a href="actualizar.html">Actualizar datos</a>
+    <details class="menu-lateral-mas">
+      <summary>Más</summary>
+      <a href="uniformes.html">Matriz Uniformes</a>
+      <a href="consumo_uniformes.html">Consumo Uniformes</a>
+      <a href="actualizar_uniformes.html">Actualizar Uniformes</a>
+    </details>
+  </nav>
+</details>
+
+<main>
+  <header class="encabezado-pagina">
+    <div class="brand">
+      <div>
+        <h1>Catálogo de EPPs</h1>
+        <p>Administra los EPPs disponibles</p>
+      </div>
+    </div>
+    <a href="stock.html#alertas-stock" class="nav-notificaciones"
+       data-alertas-stock aria-label="Notificaciones de stock">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+           stroke-linejoin="round" aria-hidden="true">
+        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/>
+        <path d="M10 21h4"/>
+      </svg>
+      <span class="notificaciones-conteo" hidden></span>
+    </a>
+  </header>
+  <div id="cargando" class="card cargando">
+    <div class="spinner"></div>
+    Cargando catálogo…
+  </div>
+
+  <div id="app" class="oculto">
+    <section class="card catalogo-filtros" aria-label="Búsqueda y acciones del catálogo">
+      <div class="f-group catalogo-busqueda">
+        <label for="f-buscar">Buscar EPP (Nombre o Código)</label>
+        <input type="search" id="f-buscar" placeholder="Ej: Guante, 600000...">
+      </div>
+      <div class="catalogo-acciones">
+        <button id="btn-ver-inactivos" class="btn-limpiar" type="button">Ver inactivos</button>
+        <button id="btn-nuevo-epp" class="btn-primario" type="button">+ Nuevo EPP</button>
+      </div>
+    </section>
+
+    <div class="tabla-wrap catalogo-tabla-wrap">
+      <table class="consumo catalogo-tabla">
+        <thead>
+          <tr>
+            <th scope="col">Código</th>
+            <th scope="col">Descripción</th>
+            <th scope="col">Unidad</th>
+            <th scope="col">Precio (S/)</th>
+          </tr>
+        </thead>
+        <tbody id="cuerpo-epps"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<!-- MODAL PARA AGREGAR EPP -->
+<dialog id="modal-epp" class="catalogo-dialogo" aria-labelledby="titulo-nuevo-epp">
+  <form id="form-nuevo-epp">
+    <h2 id="titulo-nuevo-epp">Agregar nuevo EPP</h2>
+    
+    <div class="f-group">
+      <label for="add-material">Código (Material)</label>
+      <input type="text" id="add-material" placeholder="Ej: 6000000000" required autofocus>
+    </div>
+    
+    <div class="f-group">
+      <label for="add-descripcion">Descripción</label>
+      <input type="text" id="add-descripcion" placeholder="Ej: CASCO DE SEGURIDAD" required>
+    </div>
+    
+    <div class="f-group">
+      <label for="add-familia">Familia</label>
+      <select id="add-familia">
+        <option value="1">Casco</option>
+        <option value="2">Auditivo</option>
+        <option value="3">Respirador</option>
+        <option value="4">Lente</option>
+        <option value="5">Guante</option>
+        <option value="6">Bota</option>
+        <option value="7">Soldadura</option>
+        <option value="8">Ropa</option>
+        <option value="9">Arnés</option>
+        <option value="10">Otros</option>
+      </select>
+    </div>
+    
+    <div class="catalogo-dialogo-campos">
+      <div class="f-group">
+        <label for="add-unidad">Unidad</label>
+        <input type="text" id="add-unidad" value="UN" required>
+      </div>
+      <div class="f-group">
+        <label for="add-precio">Precio (S/)</label>
+        <input type="number" min="0" step="0.01" id="add-precio" value="0.00" required>
+      </div>
+    </div>
+    
+    <div class="catalogo-dialogo-acciones">
+      <button id="btn-cancelar-add" class="btn-limpiar" type="button">Cancelar</button>
+      <button id="btn-guardar-add" class="btn-primario" type="submit">Guardar EPP</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="modal-fichas" class="catalogo-dialogo" aria-labelledby="titulo-fichas">
+  <h2 id="titulo-fichas">Fichas técnicas</h2>
+  <p id="epp-fichas"></p>
+  <form id="form-fichas">
+    <div class="f-group">
+      <label for="archivo-ficha">Archivo PDF (máx. 10 MB)</label>
+      <input id="archivo-ficha" type="file" accept=".pdf,application/pdf" required>
+    </div>
+    <div class="catalogo-dialogo-acciones">
+      <button id="subir-ficha" class="btn-primario" type="submit">Añadir ficha técnica</button>
+    </div>
+  </form>
+  <p id="estado-fichas" role="status"></p>
+  <ul id="lista-fichas" class="catalogo-lista-fichas" aria-label="Fichas subidas"></ul>
+  <div class="catalogo-dialogo-acciones">
+    <button id="cerrar-fichas" class="btn-limpiar" type="button">Cerrar</button>
+  </div>
+</dialog>
+<script src="js/config.js"></script>
+<script src="js/notificaciones-nav.js?v=1"></script>
+<script src="js/data.js?v=1.1.3"></script>
+<script src="js/epps.js?v=1.1.1"></script>
+</body>
+</html>

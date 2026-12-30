@@ -6,6 +6,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Seguridad y salud en el trabajo - Centro de Operaciones</title>
+    <link rel="icon" type="image/png" href="./plan-contingencia/assets/logo.png">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous">
     <style>
         * {
@@ -138,7 +139,7 @@
 
         .apps-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 22px;
         }
 
@@ -174,6 +175,12 @@
             justify-content: center;
             font-size: 24px;
             border: 1px solid var(--card-border, #BBF7D0);
+        }
+
+        img.app-icon {
+            object-fit: contain;
+            border: none;
+            background: transparent;
         }
 
         .app-card h2 {
@@ -268,6 +275,24 @@
                 </div>
                 <h2>Hallazgos AIP</h2>
                 <p>Registro y seguimiento de actos y condiciones inseguras en zona industrial y campo.</p>
+                <span class="app-arrow">
+                    Ingresar <i class="fas fa-arrow-right"></i>
+                </span>
+            </a>
+
+            <a href="./extintores/index.html" class="app-card" style="--card-accent: #DC2626; --card-soft: #FEF2F2; --card-border: #FECACA;">
+                <img class="app-icon" src="./extintores/assets/extintores.png" alt="">
+                <h2>Extintores</h2>
+                <p>Consulta el inventario, la ubicación y el estado de los extintores.</p>
+                <span class="app-arrow">
+                    Ingresar <i class="fas fa-arrow-right"></i>
+                </span>
+            </a>
+
+            <a href="./epps/index.html" class="app-card" style="--card-accent: #B45309; --card-soft: #FFFBEB; --card-border: #FDE68A;">
+                <img class="app-icon" src="./epps/assets/epps.jpg" alt="">
+                <h2>EPPs</h2>
+                <p>Consulta los equipos de protección personal por puesto, su consumo y el stock disponible.</p>
                 <span class="app-arrow">
                     Ingresar <i class="fas fa-arrow-right"></i>
                 </span>

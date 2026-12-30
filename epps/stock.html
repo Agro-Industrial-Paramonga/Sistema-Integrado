@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control de Stock · Consumo de EPPs</title>
+<link rel="stylesheet" href="css/estilos.css?v=1.3.1">
+<style>
+  .stock-tabla { width: 100%; border-collapse: separate; border-spacing: 0;
+    font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .stock-tabla th { position: sticky; top: 0; background: #f4f7f8; text-align: right; padding: 6px 12px;
+    height: 40px; font-size: 11px; color: #385466;
+    border-bottom: 1px solid #dce5e9; white-space: nowrap; z-index: 2; }
+  .stock-tabla th:first-child, .stock-tabla th:nth-child(2), .stock-tabla th:nth-child(3) { text-align: left; }
+  .stock-tabla td { height: 40px; padding: 6px 12px; border-bottom: 1px solid #dce5e9;
+    text-align: right; white-space: nowrap; }
+  .stock-tabla tr:last-child td { border-bottom: 0; }
+  .stock-tabla td:first-child, .stock-tabla td:nth-child(2), .stock-tabla td:nth-child(3) { text-align: left; }
+  .stock-tabla tbody tr:hover { background: #f8fafc; }
+  .stock-tabla .nom { font-weight: 700; white-space: normal; min-width: 220px; width: 28%; }
+  .stock-tabla .cod { font-size: 11px; color: #385466; }
+  .sel-mes { border: 1px solid #e2e8f0; border-radius: 5px; font-size: 10.5px; padding: 2px 4px;
+    color: #334155; background: #fff; text-transform: none; letter-spacing: 0; font-weight: 600; cursor: pointer; }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 10px; font-weight: 700;
+    letter-spacing: .02em; text-transform: uppercase; }
+  .p-rojo    { background: #fee2e2; color: #b91c1c; }
+  .p-ambar   { background: #fef3c7; color: #b45309; }
+  .p-verde   { background: #dcfce7; color: #15803d; }
+  .p-transito{ background: #dbeafe; color: #1d4ed8; }
+  .p-gris    { background: #f1f5f9; color: #64748b; }
+  .editable { cursor: pointer; border-bottom: 1px dashed #cbd5e1; }
+  .editable:hover { background: #eef2ff; }
+  .edit-input { width: 72px; padding: 2px 4px; text-align: right; border: 1px solid #6366f1;
+    border-radius: 4px; font-size: 12.5px; }
+  .tag-manual { font-size: 9px; color: #7c3aed; font-weight: 700; margin-left: 2px; }
+  .mes { cursor: pointer; color: #334155; border-bottom: 1px dotted #cbd5e1; }
+  .mes:hover { color: #4338ca; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { border: 1px solid #e2e8f0; background: #fff; color: #475569; border-radius: 999px;
+    padding: 5px 12px; font-size: 12px; cursor: pointer; }
+  .chip.act { background: #0f172a; color: #fff; border-color: #0f172a; }
+  .btn-sec { background: #fff; border: 1px solid #cbd5e1; color: #0f172a; padding: 7px 12px;
+    border-radius: 6px; font-size: 13px; cursor: pointer; }
+  .btn-sec:hover { background: #f8fafc; }
+  .btn-mini { padding: 3px 9px; font-size: 11.5px; border-radius: 5px; }
+  .btn-add { width: 26px; height: 26px; border-radius: 6px; border: 1px solid #84b9aa; background: #fff;
+    color: #096953; font-size: 15px; font-weight: 700; cursor: pointer; line-height: 1; }
+  .btn-add:hover:not(:disabled) { background: #edf7f3; }
+  .btn-add:disabled { opacity: .4; cursor: default; }
+  .badge-sol { display: inline-block; min-width: 16px; padding: 1px 6px; border-radius: 999px;
+    background: #dbeafe; color: #1d4ed8; font-size: 10.5px; font-weight: 700; cursor: pointer; }
+  .drawer.carrito { width: min(100%, 420px); max-width: 100%; background: #fff;
+    border-left: 1px solid #dce5e9; z-index: 80; }
+  .cart-h { padding: 15px 16px; border-bottom: 1px solid #dce5e9; display: flex; justify-content: space-between;
+    align-items: center; gap: 8px; }
+  .cart-h h2 { margin: 0; font-size: 16px; }
+  .cart-h .hint { font-size: 11px; color: #526b7b; }
+  .cart-b { flex: 1; min-height: 0; overflow: auto; padding: 12px 16px; }
+  .cart-vacio { margin: 4px 0; padding: 20px 12px; border: 1px solid #dce5e9; border-radius: 8px;
+    background: #f5f8f9; color: #526b7b; text-align: center; font-size: 13px; }
+  .cart-vacio svg { display: block; margin: 0 auto 8px; color: #09634e; }
+  .cart-vacio strong { display: block; color: #162d39; font-size: 14px; }
+  .cart-vacio p { margin: 5px 0 0; }
+  .cart-item { display: grid; grid-template-columns: 1fr auto; gap: 4px; padding: 9px 4px; border-bottom: 1px solid #f1f5f9; }
+  .cart-item .d { font-size: 12.5px; font-weight: 600; color: #1e293b; }
+  .cart-item .c { margin-top: 3px; font-size: 11px; color: #526b7b; }
+  .cart-item input { width: 64px; padding: 3px 5px; text-align: right; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 12px; }
+  .cart-item .x { background: none; border: 0; color: #526b7b; cursor: pointer; font-size: 14px; }
+  .cart-item .x:hover { color: #dc2626; }
+  .cart-f { display: grid; gap: 8px; border-top: 1px solid #dce5e9; padding: 12px 16px; background: #fff; }
+  .cart-tot { display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+    padding-bottom: 8px; border-bottom: 1px solid #dce5e9; font-size: 14px; font-weight: 700; }
+  #cart-total { font-size: 17px; font-variant-numeric: tabular-nums; }
+  .cart-secundarias { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; }
+  .cart-secundarias .btn-sec { border-color: transparent; color: #385466; }
+  .cart-secundarias #b-vaciar { color: #a72d2d; }
+  #b-copiar, #b-carrito-desde-notificaciones { background: #09634e; border-color: #09634e; color: #fff; }
+  #b-copiar:hover, #b-carrito-desde-notificaciones:hover { background: #075342; }
+  .modal { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: flex; align-items: center;
+    justify-content: center; z-index: 120; }
+  .modal .caja { background: #fff; border-radius: 12px; max-width: 820px; width: calc(100% - 40px);
+    max-height: 84vh; overflow: auto; padding: 18px 20px; box-shadow: 0 30px 80px rgba(15,23,42,.3); }
+  .modal h3 { margin: 0 0 4px; font-size: 16px; }
+  .modal .sub { color: #64748b; font-size: 12.5px; margin-bottom: 14px; }
+  .mini-tabla { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .mini-tabla th, .mini-tabla td { padding: 6px 8px; border-bottom: 1px solid #f1f5f9; text-align: right; }
+  .mini-tabla th { font-size: 10.5px; text-transform: uppercase; color: #64748b; }
+  .mini-tabla td:first-child, .mini-tabla th:first-child { text-align: left; }
+  .mini-tabla .desc-input { width: 100%; min-width: 190px; padding: 4px 6px; border: 1px solid #cbd5e1;
+    border-radius: 5px; font-size: 12px; }
+  .barras { display: flex; align-items: flex-end; gap: 6px; height: 96px; margin: 18px 0 4px; }
+  .barras .b { flex: 1; background: #6366f1; border-radius: 3px 3px 0 0; position: relative; min-height: 2px; }
+  .barras .b span { position: absolute; top: -16px; left: 0; right: 0; text-align: center; font-size: 9.5px; color: #64748b; }
+  .meses-lbl { display: flex; gap: 6px; font-size: 9.5px; color: #94a3b8; }
+  .meses-lbl .m { flex: 1; text-align: center; }
+  .pre { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; background: #0f172a; color: #e2e8f0;
+    padding: 12px; border-radius: 8px; white-space: pre; overflow: auto; max-height: 260px; }
+  .aviso { font-size: 12px; color: #b45309; background: #fffbeb; border: 1px solid #fde68a;
+    border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+  .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 26px; background: #0f172a; color: #fff;
+    padding: 11px 18px; border-radius: 999px; font-size: 13px; z-index: 200; box-shadow: 0 12px 30px rgba(0,0,0,.3); }
+  .oculto { display: none !important; }
+  .nav-notificaciones {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  align-self: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #e2e8f0;
+  cursor: pointer;
+}
+
+.nav-notificaciones:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+
+#notificaciones-n {
+  position: absolute;
+  top: 0;
+  right: 0;
+  box-sizing: border-box;
+  min-width: 18px;
+  padding: 2px 4px;
+  border: 1px solid #17252c;
+  border-radius: 999px;
+  background: #c62828;
+  color: #fff;
+  font: 700 10px/12px system-ui, sans-serif;
+  text-align: center;
+}
+
+.notificaciones {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(100%, 520px);
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  padding: 0;
+  border: 0;
+  background: #fff;
+  color: #17252c;
+}
+
+.notificaciones[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.notificaciones::backdrop {
+  background: rgba(15, 23, 42, .45);
+}
+
+.notificaciones-cabecera,
+.notificaciones-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 16px;
+}
+
+.notificaciones-cabecera {
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.notificaciones-pie {
+  border-top: 1px solid #dce5e9;
+  justify-content: flex-end;
+}
+
+.notificaciones-cabecera h2,
+#notificaciones-estado {
+  margin: 0;
+}
+
+.notificaciones-cabecera h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+}
+.notificaciones-cabecera h2 svg { color: #09634e; }
+
+#notificaciones-estado {
+  flex: 1 1 180px;
+  color: #385466;
+  font-size: 12px;
+}
+#notificaciones-estado:empty { display: none; }
+
+.notificaciones-lista {
+  overflow: auto;
+  padding: 0 16px;
+}
+
+.alerta-stock {
+  margin: 0;
+  padding: 12px 0;
+  border-bottom: 1px solid #dce5e9;
+}
+.alerta-stock:last-child { border-bottom: 0; }
+
+.alerta-stock-resumen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(204px, 46%);
+  align-items: center;
+  gap: 8px;
+}
+
+.alerta-stock h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+
+.alerta-stock p {
+  margin: 4px 0;
+  color: #526475;
+  font-size: 12px;
+}
+
+.alerta-stock-metricas {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  text-align: center;
+}
+.alerta-stock-metricas > div { padding: 0 2px; border-left: 1px solid #dce5e9; }
+.alerta-stock-metricas dt { font-size: 11px; color: #526b7b; }
+.alerta-stock-metricas dd { margin: 3px 0 0; font-size: 12px; font-weight: 700;
+  font-variant-numeric: tabular-nums; }
+
+.alerta-stock-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #eef6f3;
+}
+.alerta-stock-faltante { margin-right: auto; color: #09634e; font-size: 12px; }
+.alerta-stock-acciones button { border-color: #84b9aa; color: #09634e; font-weight: 650; }
+
+.alerta-stock-acciones label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+}
+
+.alerta-stock-acciones input {
+  box-sizing: border-box;
+  width: 64px;
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}
+@media (max-width: 420px) {
+  .alerta-stock-resumen { grid-template-columns: 1fr; }
+}
+/* Disposición de Control de Stock */
+.pagina-stock {
+  --bg: #ebf1f3;
+  --ink: #162d39;
+  --line: #d4dfe5;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.pagina-stock main { padding: 12px clamp(12px, 1.6vw, 24px) 8px; }
+.pagina-stock .encabezado-pagina .brand > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+.pagina-stock .stock-acciones { margin-left: auto; }
+.pagina-stock:has(#app.oculto) .stock-acciones { display: none; }
+.pagina-stock .stock-filtros,
+.pagina-stock .tabla-wrap {
+  border-radius: 6px;
+  box-shadow: none;
+}
+.stock-filtros { margin-bottom: 11px; padding: 6px 9px; }
+.stock-busqueda, .stock-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.stock-filtros #f-buscar { width: 181px; min-width: 0; max-width: 100%; height: 33px; }
+.stock-filtros #f-buscar::placeholder { color: #526b7b; }
+.stock-filtros .chip {
+  padding: 4px 9px;
+  border-color: var(--line);
+  color: #385466;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.stock-filtros .chip.act { background: #162d39; border-color: #162d39; color: #fff; }
+.stock-acciones .btn-sec {
+  min-height: 33px;
+  border-color: var(--line);
+  color: #294a5b;
+  font-size: 11.5px;
+}
+#b-cargar {
+  padding-inline: 15px;
+  border-color: #09634e;
+  background: #09634e;
+  color: #fff;
+  font-weight: 700;
+}
+#b-cargar:hover { background: #075342; }
+#b-carrito { font-weight: 700; }
+#cart-n { margin-left: 4px; }
+#estado-carga { margin-top: 8px; color: #526b7b; font-size: 12px; }
+#estado-carga:empty { display: none; }
+.pagina-stock .tabla-wrap { max-height: 69vh; }
+.stock-tabla .pill { border-radius: 7px; text-transform: none; padding: 3px 10px; }
+.stock-pie { padding: 7px 2px 0; color: #526b7b; font-size: 11.5px; }
+.stock-solicitudes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  padding: 6px 2px 0;
+  color: #526b7b;
+  font-size: 13px;
+}
+.stock-solicitudes h2 { margin: 0; color: #294a5b; font-size: inherit; }
+#solicitudes { min-width: 0; max-width: 100%; overflow-x: auto; }
+#solicitudes:has(.mini-tabla) { flex-basis: 100%; }
+
+.stock-tabla th:nth-child(3),
+.stock-tabla td.nom {
+  position: sticky;
+  left: 0;
+}
+
+.stock-tabla th:nth-child(3) {
+  z-index: 3;
+}
+
+.stock-tabla td.nom {
+  z-index: 1;
+  background: #fff;
+}
+
+.stock-tabla tbody tr:hover td.nom {
+  background: #f8fafc;
+}
+
+.stock-seleccionar {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.stock-seleccionar:hover { text-decoration: underline; }
+.stock-tabla tbody tr.stock-seleccionada > td { background: #dceee8; }
+.stock-tabla tbody tr.stock-seleccionada > td.nom { box-shadow: inset 3px 0 #096953; }
+#b-excluir-stock { color: #9f2424; border-color: #e6b8b8; }
+#b-excluir-stock:disabled { opacity: .55; cursor: wait; }
+
+.stock-tabla .sel-mes {
+  width: 74px;
+  min-width: 0;
+  padding: 2px 0;
+  border-color: transparent;
+  background: transparent;
+  color: inherit;
+}
+
+.stock-tabla th:has(.sel-mes) {
+  width: 1%;
+  padding-inline: 3px;
+}
+
+.stock-tabla th:nth-child(n+9):nth-child(-n+11),
+.stock-tabla td.stock-dato {
+  background: #eef6f4;
+}
+
+.stock-tabla td.stock-cero {
+  color: #b91c1c;
+}
+
+.stock-tabla td.stock-pedir {
+  color: #096953;
+}
+
+.stock-tabla .stock-col-carrito {
+  width: 1%;
+}
+
+.stock-tabla .btn-add.en-carrito {
+  width: auto;
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border-color: #c5ded6;
+  background: #edf7f3;
+  color: #125e4d;
+  white-space: nowrap;
+}
+
+#b-carrito.carrito-con-items {
+  border-color: #08775f;
+  background: #08775f;
+  color: #fff;
+}
+</style>
+</head>
+<body class="pagina-stock con-menu-lateral">
+
+<details class="menu-lateral" open>
+  <summary>Gestión de EPPs</summary>
+  <nav aria-label="Navegación principal">
+    <a href="index.html">Matriz</a>
+    <a href="consumo.html">Consumo por persona</a>
+    <a href="epps.html">Catálogo EPPs</a>
+    <a href="stock.html" class="activo" aria-current="page">Stock</a>
+    <a href="actualizar.html">Actualizar datos</a>
+    <details class="menu-lateral-mas">
+      <summary>Más</summary>
+      <a href="uniformes.html">Matriz Uniformes</a>
+      <a href="consumo_uniformes.html">Consumo Uniformes</a>
+      <a href="actualizar_uniformes.html">Actualizar Uniformes</a>
+    </details>
+  </nav>
+</details>
+
+<main>
+  <header class="encabezado-pagina">
+    <div class="brand">
+      <div>
+        <h1>Control de Stock</h1>
+        <p id="sub">Cargando…</p>
+      </div>
+    </div>
+    <div class="stock-acciones">
+      <button id="b-cargar" class="btn-sec" type="button">Cargar stock</button>
+      <button id="b-exportar" class="btn-sec" type="button">CSV</button>
+      <button id="b-carrito" class="btn-sec" type="button">
+        Carrito <span id="cart-n">0</span>
+      </button>
+    </div>
+    <button id="b-notificaciones" class="nav-notificaciones" type="button"
+       aria-label="Notificaciones de stock"
+       aria-haspopup="dialog" aria-controls="notificaciones" disabled>
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+           stroke-linejoin="round" aria-hidden="true">
+        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/>
+        <path d="M10 21h4"/>
+      </svg>
+      <span id="notificaciones-n" class="notificaciones-conteo" hidden></span>
+    </button>
+  </header>
+
+  <div id="cargando" class="card cargando">
+    <div class="spinner"></div>
+    Cargando datos…
+  </div>
+
+  <div id="app" class="oculto">
+
+    <div id="sin-corte" class="aviso oculto">
+      Todavía no hay stock cargado. Sube el Excel de SAP para empezar.
+    </div>
+
+    <section class="card stock-filtros">
+      <div class="stock-busqueda">
+        <input type="text" id="f-buscar" placeholder="Buscar EPP…" aria-label="Buscar EPP" spellcheck="false">
+        <div class="chips" id="chips">
+          <button class="chip act" data-f="todos" type="button">Todos</button>
+          <button class="chip" data-f="rojo" type="button">Rojo</button>
+          <button class="chip" data-f="ambar" type="button">Ámbar</button>
+          <button class="chip" data-f="verde" type="button">Verde</button>
+          <button class="chip" data-f="sin_consumo" type="button">Sin consumo</button>
+        </div>
+        <button id="b-excluir-stock" class="btn-sec oculto" type="button">Dar de baja EPP</button>
+      </div>
+      <div id="estado-carga"></div>
+      <input type="file" id="f-archivo" accept=".xlsx,.xls" class="oculto">
+    </section>
+
+    <div class="tabla-wrap">
+      <table class="stock-tabla">
+        <thead>
+          <tr>
+            <th style="width:88px">Estado</th>
+            <th style="width:96px">Código</th>
+            <th style="text-align:left">EPP</th>
+            <th>U.M.</th>
+            <th>C/U</th>
+            <th><select id="sel-2025" class="sel-mes"></select></th>
+            <th><select id="sel-2026" class="sel-mes"></select></th>
+            <th>Prom. 12m</th>
+            <th title="Doble clic para editar">Mínimo</th>
+            <th>Stock</th>
+            <th title="Doble clic para editar">A solicitar</th>
+            <th>Monto</th>
+            <th>Solicitud</th>
+            <th class="stock-col-carrito" aria-label="Acción de carrito"></th>
+          </tr>
+        </thead>
+        <tbody id="cuerpo"></tbody>
+      </table>
+    </div>
+
+    <div id="contador" class="stock-pie"></div>
+
+    <section class="stock-solicitudes">
+      <h2>Solicitudes</h2>
+      <div id="solicitudes">Sin solicitudes registradas</div>
+    </section>
+
+  </div>
+</main>
+<dialog id="notificaciones" class="notificaciones"
+        aria-labelledby="notificaciones-titulo">
+  <header class="notificaciones-cabecera">
+    <h2 id="notificaciones-titulo">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>
+      </svg>
+      Alertas de stock
+    </h2>
+    <form method="dialog">
+      <button class="btn-sec" type="submit">Cerrar</button>
+    </form>
+  </header>
+
+  <div id="notificaciones-lista" class="notificaciones-lista"></div>
+
+  <footer class="notificaciones-pie">
+    <p id="notificaciones-estado" role="status"></p>
+    <button id="b-carrito-desde-notificaciones" class="btn-sec" type="button">
+      Ver carrito
+    </button>
+  </footer>
+</dialog>
+<aside class="drawer carrito" id="carrito">
+  <div class="cart-h">
+    <h2>Carrito</h2>
+    <span class="hint">Esc para cerrar</span>
+  </div>
+  <div class="cart-b" id="cart-lista"></div>
+  <div class="cart-f">
+    <div class="cart-tot"><span>Total</span><span id="cart-total">S/ 0,00</span></div>
+    <button id="b-copiar" class="btn-primario" type="button">Copiar para SAP</button>
+    <button id="b-marcar" class="btn-sec" type="button">Marcar solped creada</button>
+    <div class="cart-secundarias">
+      <button id="b-columnas" class="btn-sec" type="button">Columnas para SAP</button>
+      <button id="b-vaciar" class="btn-sec" type="button">Vaciar carrito</button>
+    </div>
+  </div>
+</aside>
+
+<div class="modal oculto" id="modal">
+  <div class="caja">
+    <h3 id="m-titulo"></h3>
+    <div class="sub" id="m-sub"></div>
+    <div id="m-cuerpo"></div>
+    <div style="text-align:right;margin-top:16px;display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn-sec oculto" id="b-accion-modal" type="button">Guardar</button>
+      <button class="btn-sec" id="b-cerrar-modal" type="button">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/vendor/xlsx.full.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/notificaciones-nav.js?v=1"></script>
+<script src="js/stock-carga.js?v=2"></script>
+<script src="js/stock.js?v=3.0.10"></script>
+</body>
+</html>

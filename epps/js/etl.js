@@ -1,0 +1,452 @@
+/* ============================================================
+   ETL en el navegador: Excel del SAP -> payload para Supabase
+   ============================================================ */
+
+window.ETL = (function () {
+  function norm(s) {
+    return String(s == null ? '' : s)
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase().replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function texto(v) {
+    if (v == null) return '';
+    if (v instanceof Date) return v.toISOString().slice(0, 10);
+    return String(v).replace(/\s+/g, ' ').trim();
+  }
+
+  function fechaISO(v) {
+    if (!v) return null;
+    if (v instanceof Date && !isNaN(v)) {
+      const d = new Date(v.getTime() - v.getTimezoneOffset() * 60000);
+      return d.toISOString().slice(0, 10);
+    }
+    if (typeof v === 'number') {
+      const d = new Date(Date.UTC(1899, 11, 30) + v * 86400000);
+      return isNaN(d) ? null : d.toISOString().slice(0, 10);
+    }
+    const s = texto(v);
+    const m = s.match(/(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return m[0];
+    const m2 = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (m2) return `${m2[3]}-${m2[2].padStart(2, '0')}-${m2[1].padStart(2, '0')}`;
+    return null;
+  }
+
+  function numero(v) {
+    if (v == null || v === '') return 0;
+    if (typeof v === 'number') return v;
+    const s = String(v).replace(/[^\d.,-]/g, '').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.');
+    const n = parseFloat(s);
+    return isNaN(n) ? 0 : n;
+  }
+
+  async function leer(file) {
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: 'array', cellDates: true });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
+    if (!aoa.length) return { headers: [], rows: [] };
+    return {
+      headers: aoa[0].map(norm),
+      rows: aoa.slice(1).filter(r => r && r.some(c => c !== null && c !== ''))
+    };
+  }
+
+  function col(headers, pruebas, posicion) {
+    for (const p of pruebas) {
+      for (let i = 0; i < headers.length; i++) if (p(headers[i])) return i;
+    }
+    return posicion != null ? posicion : -1;
+  }
+
+  function requerida(nombre, idx, errores) {
+    if (idx < 0) errores.push('Falta la columna "' + nombre + '"');
+    return idx;
+  }
+
+  const GERENCIAS_CANON = {
+    'GERENCIA DE ADMINISTRACION Y FINANZAS': 'GERENCIA DE ADM Y FINANZAS',
+    'GERENCIA LEGAL Y RELACIONES LABORALES': 'GERENCIA LEGAL Y RELAC LABORAL',
+    'GERENCIA DE DESARROLLO ORGANIZACIONAL Y RESPONSABILIDAD SOCIAL EMPRESARIAL':
+      'GERENCIA DSRR ORGANIZ Y SOSTEN'
+  };
+
+  function gerenciaCanonica(g) {
+    const clave = String(g == null ? '' : g).trim().toUpperCase().replace(/\s+/g, ' ');
+    if (!clave) return 'Sin asignar';
+    return GERENCIAS_CANON[clave] || String(g).trim();
+  }
+
+  // --- NUEVO: Forzar la gerencia correcta para las secciones que estaban en SERVICIOS ---
+  const SECCIONES_CORREGIDAS = {
+    'LIMPIEZA DE PATIO': 'GERENCIA DE FABRICA',
+    'PANELA': 'GERENCIA DE FABRICA',
+    'DPTO DE PRODUCTOS TERMINADOS': 'GERENCIA DE FABRICA',
+    'DPTO DE PLANTA DE FUERZA': 'GERENCIA DE FABRICA',
+    'BIOTECNOLOGIA': 'GERENCIA DE FABRICA',
+    'UNIDAD DE LIMPIEZA INDUSTRIAL': 'GERENCIA DE FABRICA',
+    'DPTO ELABORACION': 'GERENCIA DE FABRICA',
+    'FITOSANIDAD': 'GERENCIA DE CAMPO',
+    'DPTO MECANIZACION AGRICOLA Y SERVICIOS': 'GERENCIA DE CAMPO'
+  };
+
+  function seccionMayoritaria(cuenta, descripcion) {
+    const d = norm(descripcion);
+    const puntaje = s => norm(s).split(' ')
+      .filter(t => t.length >= 4 && d.indexOf(t) !== -1).length;
+
+    const secciones = Array.from(cuenta.keys());
+    const pts = new Map(secciones.map(s => [s, puntaje(s)]));
+    const top = Math.max.apply(null, Array.from(pts.values()));
+    const nombradas = secciones.filter(s => pts.get(s) === top);
+    if (top > 0 && nombradas.length === 1) return nombradas[0];
+
+    const pares = secciones
+      .map(s => [s, cuenta.get(s)])
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    const max = pares[0][1];
+    const empatadas = pares.filter(p => p[1] === max).map(p => p[0]);
+    if (empatadas.length === 1) return empatadas[0];
+
+    empatadas.sort((a, b) => (pts.get(b) - pts.get(a)) || a.localeCompare(b));
+    return empatadas[0];
+  }
+
+  async function construir(archivos) {
+    const errores = [];
+    const out = {}; 
+
+    if (!archivos.consumo && !archivos.costos && !archivos.mae && !archivos.servicios && !archivos.stock) {
+      errores.push('Debes subir al menos un archivo.');
+      return { errores };
+    }
+
+    const gerencias = new Set();
+    const secciones = new Map();
+    const centros = new Map();
+    const votosCeco = new Map();
+
+    function votarCeco(cod, desc, sec) {
+      if (!cod) return;
+      let v = votosCeco.get(cod);
+      if (!v) { v = { descripcion: desc || '', cuenta: new Map() }; votosCeco.set(cod, v); }
+      if (!v.descripcion) v.descripcion = desc || '';
+      v.cuenta.set(sec, (v.cuenta.get(sec) || 0) + 1);
+    }
+
+    function volcarCecos() {
+      votosCeco.forEach(function (v, cod) {
+        centros.set(cod, {
+          descripcion: v.descripcion,
+          seccion: seccionMayoritaria(v.cuenta, v.descripcion)
+        });
+      });
+    }
+    const descACodigo = new Map();
+    const puestos = new Set();
+    const personas = new Map();
+
+    let ok = 0, sinDni = 0, huerfano = 0;
+
+    if (!archivos.mae) {
+      try {
+        let offset = 0;
+        let hasMore = true;
+        while (hasMore) {
+          const resp = await fetch(window.EPP_CONFIG.SUPABASE_URL + '/rest/v1/vw_personas_maestro?select=*&limit=1000&offset=' + offset, {
+            headers: {
+              apikey: window.EPP_CONFIG.SUPABASE_KEY,
+              Authorization: 'Bearer ' + window.EPP_CONFIG.SUPABASE_KEY
+            }
+          });
+          if (!resp.ok) break;
+          const data = await resp.json();
+          data.forEach(function(p) {
+            if (!p.dni) return;
+            personas.set(p.dni.replace(/^0+/, ''), {
+              dni: p.dni, nombre: p.nombre, puesto: p.puesto, ceco: p.ceco, fuente: 'MAE'
+            });
+            if (p.gerencia) gerencias.add(gerenciaCanonica(p.gerencia));
+            if (p.seccion) secciones.set(p.seccion, gerenciaCanonica(p.gerencia));
+            if (p.ceco) votarCeco(p.ceco, p.ceco_desc, p.seccion);
+            if (p.puesto) puestos.add(p.puesto);
+          });
+          if (data.length < 1000) hasMore = false;
+          else offset += 1000;
+        }
+      } catch (e) {
+        console.warn('No se pudo traer el MAE de Supabase. Se procesará sin validar DNI.', e);
+      }
+      volcarCecos();
+    }
+
+    /* ---- MAE ---- */
+    if (archivos.mae) {
+      const mae = await leer(archivos.mae);
+      let iNom = col(mae.headers, [h => h.startsWith('NOMBRE')], 1);
+      let iDni = col(mae.headers, [h => h === 'DNI'], 5);
+      let iPue = col(mae.headers, [h => h.includes('DESC COD CARGO'), h => h === 'CARGO', h => h.includes('CARGO')], 7);
+      let iArea = col(mae.headers, [h => h.includes('DESC COD AREA'), h => h === 'AREA'], 10);
+      let iSec = col(mae.headers, [h => h.includes('DES COD SECCION'), h => h.includes('SECCION')], 12);
+      let iCen = col(mae.headers, [h => h === 'CENCOS', h => h.includes('CENCOS')], 13);
+      let iCenDesc = col(mae.headers, [h => h.includes('DESC CENCOS')], 14);
+      
+      requerida('DNI (MAE)', iDni, errores);
+      requerida('desc_cod_cargo (MAE)', iPue, errores);
+      requerida('cencos (MAE)', iCen, errores);
+      if (errores.length) return { errores };
+
+      mae.rows.forEach(r => {
+        const dni = texto(r[iDni]).replace(/\D/g, '');
+        if (!dni) return;
+        const g = texto(r[iArea]);
+        const s = texto(r[iSec]);
+        const cod = texto(r[iCen]);
+        if (cod && !/^\d+$/.test(cod)) return;
+        const desc = texto(r[iCenDesc]) || '(sin centro de costo)';
+        
+        let gCanonica = gerenciaCanonica(g);
+        const secNorm = norm(s);
+        if (SECCIONES_CORREGIDAS[secNorm]) {
+          gCanonica = SECCIONES_CORREGIDAS[secNorm];
+        }
+        
+        gerencias.add(gCanonica);
+        secciones.set(s, gCanonica); 
+        
+        votarCeco(cod, desc, s);
+        if (!descACodigo.has(desc)) descACodigo.set(desc, cod);
+        puestos.add(texto(r[iPue]));
+        personas.set(dni.replace(/^0+/, ''), {
+          dni: dni, nombre: texto(r[iNom]), puesto: texto(r[iPue]), ceco: cod, fuente: 'MAE'
+        });
+      });
+
+      volcarCecos();
+    }
+
+    /* ---- SERVICIOS ---- */
+    if (archivos.servicios) {
+      const buf = await archivos.servicios.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array', cellDates: true });
+      
+      wb.SheetNames.forEach(sheetName => {
+        const ws = wb.Sheets[sheetName];
+        const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
+        if (!aoa.length) return;
+        
+        const headers = aoa[0].map(norm);
+        const rows = aoa.slice(1).filter(r => r && r.some(c => c !== null && c !== ''));
+
+        const iDoc = col(headers, [h => h === 'DNI', h => h.includes('NRO DOC')], 0);
+        const iNom = col(headers, [h => h.includes('APELLIDOS Y NOMBRES'), h => h === 'TRABAJADOR'], 1);
+        const iCar = col(headers, [h => h === 'PUESTO', h => h === 'CARGO'], 4);
+        const iLug = col(headers, [h => h === 'AREA', h => h === 'NUM LUG TRABAJO'], 5);
+
+        rows.forEach(r => {
+          const dni = (texto(r[iDoc]).match(/\d{8}/) || [''])[0];
+          if (!dni) return;
+          
+          const lugar = texto(r[iLug]) || '(sin lugar de trabajo)';
+          const ceco = descACodigo.get(lugar) || ''; 
+          
+          let gCanonica = 'SERVICIOS';
+          const lugarNorm = norm(lugar);
+          if (SECCIONES_CORREGIDAS[lugarNorm]) {
+            gCanonica = SECCIONES_CORREGIDAS[lugarNorm];
+          }
+          
+          gerencias.add(gCanonica);
+          secciones.set(lugar, gCanonica); 
+          
+          if (!centros.has(ceco)) centros.set(ceco, { descripcion: lugar, seccion: lugar });
+          puestos.add(texto(r[iCar]));
+          
+          if (!personas.has(dni.replace(/^0+/, ''))) {
+            personas.set(dni.replace(/^0+/, ''), {
+              dni: dni, nombre: texto(r[iNom]), puesto: texto(r[iCar]), ceco: ceco, fuente: 'SERVICIOS'
+            });
+          }
+        });
+      });
+    }
+
+    /* ---- COSTOS ---- */
+    if (archivos.costos) {
+      const cos = await leer(archivos.costos);
+      const iMat = requerida('Material (Costos)', col(cos.headers, [h => h === 'MATERIAL']), errores);
+      const iPre = requerida('Precio (Costos)', col(cos.headers, [h => h === 'PRECIO', h => h.includes('PRECIO')]), errores);
+      const iBase = col(cos.headers, [h => h === 'CANTIDAD BASE']);
+      if (errores.length) return { errores };
+
+      const costos = new Map();
+      cos.rows.forEach(r => {
+        const mat = texto(r[iMat]);
+        if (!mat) return;
+        const celdaPrecio = texto(r[iPre]);
+        const precio = Number(celdaPrecio.replace(',', '.'));
+        const base = iBase >= 0 ? Number(texto(r[iBase]).replace(',', '.')) : 1;
+        if (!celdaPrecio || !Number.isFinite(precio) || precio < 0 || !Number.isFinite(base) || base <= 0) {
+          errores.push('Precio o cantidad base inválidos para el material ' + mat + '.');
+          return;
+        }
+        costos.set(mat, precio / base);
+      });
+      if (errores.length) return { errores };
+      out.precios = Array.from(costos, ([material, precio]) => ({ material, precio }));
+    }
+
+    /* ---- CONSUMO ---- */
+    if (archivos.consumo) {
+      const con = await leer(archivos.consumo);
+      const iFec = requerida('Fecha de necesidad (Consumo)', col(con.headers, [h => h === 'FECHA DE NECESIDAD', h => h === 'FECHA BASE']), errores);
+      const iReserva = requerida('Reserva (Consumo)', col(con.headers, [h => h === 'RESERVA']), errores);
+      const iPosicion = requerida('N.º pos.reserva traslado (Consumo)', col(con.headers, [h => h.includes('POS RESERVA')]), errores);
+      const iCMat = requerida('Material (Consumo)', col(con.headers, [h => h === 'MATERIAL'], 1), errores);
+      const iCan = requerida('Cantid.reducidas (Consumo)', col(con.headers, [h => h.startsWith('CANTID REDUCIDA') || h.startsWith('CANTIDAD REDUCIDA')]), errores);
+      const iCUni = col(con.headers, [h => h.startsWith('UNIDAD')], 4);
+      const iPosBorrada = requerida('Posición borrada (Consumo)', col(con.headers, [h => h === 'POSICION BORRADA']), errores);
+      const iSalFinal = requerida('Salida final (Consumo)', col(con.headers, [h => h === 'SALIDA FINAL']), errores);
+      
+      const iCDni = requerida('DNI o Dest.mercancía (Consumo)', col(con.headers, [
+        h => h === 'DNI', 
+        h => h.includes('DEST MERCANCIA'), 
+        h => h.includes('DEST MERCANCÍA'),
+        h => h.includes('MERCANCIA'),
+        h => h.includes('MERCANCÍA')
+      ], 6), errores);
+      
+      if (errores.length) return { errores };
+
+      const nombres = new Map();
+      personas.forEach(p => { if (p.nombre) nombres.set(norm(p.nombre), p.dni); });
+
+      out.consumo = [];
+
+      const posiciones = new Set();
+      con.rows.forEach((r, i) => {
+        const mat = texto(r[iCMat]);
+        const posBorrada = texto(r[iPosBorrada]).toUpperCase();
+        const salidaFinal = texto(r[iSalFinal]).toUpperCase();
+        if (posBorrada === 'X') return;
+        if (salidaFinal !== 'X') return;
+        const fecha = fechaISO(r[iFec]);
+        const reserva = texto(r[iReserva]).replace(/^0+(?=\d)/, '');
+        const posicion = texto(r[iPosicion]).replace(/^0+(?=\d)/, '');
+        if (!mat || !fecha || !/^\d+$/.test(reserva) || !/^\d+$/.test(posicion)) {
+          errores.push('Consumo, fila ' + (i + 2) + '. Revisa la fecha, el material, la reserva y su posición.');
+          return;
+        }
+        const clave = reserva + '/' + posicion;
+        if (posiciones.has(clave)) {
+          errores.push('Reserva y posición repetidas en el Excel de consumo: ' + clave);
+          return;
+        }
+        posiciones.add(clave);
+        const cantidad = numero(r[iCan]);
+        if (cantidad === 0) return;
+
+        const unidad = texto(r[iCUni]);
+        
+        const crudo = texto(r[iCDni]);
+        let dni = null, ref = null, estado = 'sin_dni';
+
+        if (crudo) {
+          const dniLimpio = crudo.replace(/\.0+$/, '').replace(/\D/g, ''); 
+          
+          if (/^\d{8}$/.test(dniLimpio)) {
+            if (personas.has(dniLimpio.replace(/^0+/, ''))) { 
+              dni = dniLimpio; estado = 'ok'; 
+            } else { 
+              dni = dniLimpio; estado = 'dni_huerfano'; 
+            }
+          } else {
+            ref = crudo;
+            const toks = norm(crudo).split(' ').filter(Boolean);
+            if (toks.length >= 2 && toks.some(t => t.length >= 4)) {
+              const cand = new Set();
+              nombres.forEach((d, nombre) => {
+                const partes = nombre.split(' ');
+                if (toks.every(t => partes.some(p => p.startsWith(t)))) cand.add(d);
+              });
+              if (cand.size === 1) { dni = cand.values().next().value; estado = 'ok'; }
+            }
+          }
+        }
+        if (estado === 'ok') ok++; else if (estado === 'sin_dni') sinDni++; else huerfano++;
+
+        out.consumo.push({
+          reserva: reserva, posicion: posicion,
+          fecha: fecha, material: mat, cantidad: cantidad, unidad: unidad,
+          dni: dni, ref_texto: ref, estado: estado
+        });
+      });
+
+      if (errores.length) return { errores };
+    }
+
+    /* ---- plazas ---- */
+    if (archivos.mae || archivos.servicios) {
+      out.gerencias = [];
+      out.secciones = [];
+      out.cecos = [];
+      out.puestos = [];
+      out.personas = [];
+
+      gerencias.forEach(g => out.gerencias.push({ nombre: g }));
+      secciones.forEach((g, s) => out.secciones.push({ nombre: s, gerencia: g }));
+      centros.forEach((v, c) => out.cecos.push({ codigo: c, descripcion: v.descripcion, seccion: v.seccion }));
+      puestos.forEach(p => out.puestos.push({ nombre: p }));
+      plazas.forEach(x => {
+        const [puesto, ceco] = x.split('||');
+        out.plazas.push({ puesto: puesto, ceco: ceco });
+      });
+      personas.forEach(p => out.personas.push(p));
+    }
+
+    /* ---- STOCK ---- */
+    if (archivos.stock) {
+      const st = await leer(archivos.stock);
+      const iSm = requerida('Material (Stock)', col(st.headers, [h => h === 'MATERIAL']), errores);
+      const iCe = col(st.headers, [h => h === 'CENTRO']);
+      const iAl = col(st.headers, [h => h === 'ALMACEN']);
+      const iLo = col(st.headers, [h => h === 'LOTE']);
+      const iLi = requerida('Libre utilización (Stock)',
+        col(st.headers, [h => h === 'LIBRE' || h.startsWith('LIBRE UTILIZACION')]), errores);
+      const iVa = col(st.headers, [h => h.includes('VALOR LIBRE')]);
+      const iUni = col(st.headers, [h => h.startsWith('UNIDAD')]);
+      if (errores.length) return { errores };
+      
+      out.stock = [];
+      st.rows.forEach((r, i) => {
+        const mat = texto(r[iSm]);
+        if (!mat) return;
+        const libre = texto(r[iLi]) === '' ? NaN : Number(texto(r[iLi]).replace(',', '.'));
+        if (!Number.isFinite(libre)) {
+          errores.push('Cantidad de stock inválida en la fila ' + (i + 2) + '.');
+          return;
+        }
+        out.stock.push({
+          material: mat, centro: texto(r[iCe]), almacen: texto(r[iAl]), lote: texto(r[iLo]),
+          unidad: texto(r[iUni]), libre: libre, valor: numero(r[iVa])
+        });
+      });
+      if (errores.length) return { errores };
+    }
+
+    return {
+      errores: [],
+      payload: out,
+      resumen: {
+        personas: out.personas ? out.personas.length : 0, 
+        plazas: out.plazas ? out.plazas.length : 0,
+        consumo: out.consumo ? out.consumo.length : 0,
+        ok: ok, sin_dni: sinDni, huerfano: huerfano, 
+        stock: out.stock ? out.stock.length : 0
+      }
+    };
+  }
+
+  return { construir: construir };
+})();
