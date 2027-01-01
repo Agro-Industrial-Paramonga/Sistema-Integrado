@@ -42,7 +42,7 @@
         cache: 'no-store',
         headers: {
           apikey: config.SUPABASE_KEY,
-          Authorization: 'Bearer ' + config.SUPABASE_KEY
+          Authorization: 'Bearer ' + config.TOKEN
         }
       });
 

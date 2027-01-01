@@ -348,5 +348,5 @@
 
   // (ELIMINADO EL LISTENER DE RECONCILIAR)
 
-  document.addEventListener('DOMContentLoaded', init);
+  document.addEventListener('epp:inicio', init);
 })();

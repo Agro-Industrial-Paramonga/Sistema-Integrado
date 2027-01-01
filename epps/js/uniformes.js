@@ -283,7 +283,7 @@
     $('drawer').classList.remove('abierto'); 
   }
 
-  document.addEventListener('DOMContentLoaded', function () {
+  document.addEventListener('epp:inicio', function () {
     $('b-cerrar').addEventListener('click', cerrarDetalle);
     init();
   });

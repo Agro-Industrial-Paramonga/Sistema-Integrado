@@ -27,8 +27,10 @@ const Cierres = (() => {
             return { data: [{ ...data.usuario, tokenHallazgos: data.token }] };
         }
         if (data?.error) return { error: data.error };
-        // Compatibilidad con proyectos donde aún no se desplegó la función.
-        return supabaseClient.rpc('validar_acceso', { p_nombre: nombre, p_password: clave });
+        if (!gestionUsuariosHallazgos) {
+            return supabaseClient.rpc('validar_acceso', { p_nombre: nombre, p_password: clave });
+        }
+        return { error: error || 'No se pudo iniciar sesión.' };
     }
 
     function tokenActual() {
@@ -38,10 +40,10 @@ const Cierres = (() => {
     function salir() {
         invalidarLista();
         maestro.clear();
-        const token = tokenActual();
+        const token = tokenActual() || usuarioRRLL?.tokenHallazgos;
         localStorage.removeItem(claveSesion);
         sessionStorage.removeItem(claveSesion);
-        if (token) enviar({ accion: 'salir', token, nombre: usuarioActual?.nombre }).catch(() => {});
+        if (token) enviar({ accion: 'salir', token, nombre: usuarioActual?.nombre || usuarioRRLL?.nombre }).catch(() => {});
     }
 
     async function api(accion, parametros = {}) {
@@ -272,15 +274,18 @@ const Cierres = (() => {
         let subidas = 0, diferencias;
         const porCodigo = new Map(lista.map(c => [c.codigo, c]));
         try {
-            for (let i = 0; i < pendientes.length && !pausa; i += 6) {
-                const lote = pendientes.slice(i, i + 6);
+            // Limitar las fotos que se decodifican simultáneamente en el móvil.
+            const tamanoLote = 2;
+            for (let i = 0; i < pendientes.length && !pausa; i += tamanoLote) {
+                const lote = pendientes.slice(i, i + tamanoLote);
                 const tokens = await api('preparar', { rutas: lote.map(f => f.destino) });
                 await Promise.all(lote.map(async ({ file, destino }, j) => {
                     try {
                         const contentType = destino.endsWith('.png') ? 'image/png' : 'image/jpeg';
                         if (!tokens[j]) throw Error('No se pudo autorizar el archivo');
+                        const foto = await comprimirImagenHallazgo(file, contentType);
                         const { error } = await supabaseClient.storage.from('cierres-hallazgos')
-                            .uploadToSignedUrl(destino, tokens[j], file, { contentType, upsert: false });
+                            .uploadToSignedUrl(destino, tokens[j], foto, { contentType, upsert: false });
                         if (error) throw error;
                         porCodigo.get(destino.split('/')[1]).archivos.push(destino);
                         subidas++;

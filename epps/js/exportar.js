@@ -52,7 +52,7 @@
     }
   }
 
-  document.addEventListener('DOMContentLoaded', function () {
+  document.addEventListener('epp:inicio', function () {
     $('b-exportar').addEventListener('click', exportar);
   });
 })();

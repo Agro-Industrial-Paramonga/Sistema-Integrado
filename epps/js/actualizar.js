@@ -57,7 +57,7 @@
       method: 'POST',
       headers: {
         apikey: CFG.SUPABASE_KEY,
-        Authorization: 'Bearer ' + CFG.SUPABASE_KEY,
+        Authorization: 'Bearer ' + CFG.TOKEN,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({ p: payload, p_clave: CFG.CLAVE_CARGA })

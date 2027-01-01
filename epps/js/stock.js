@@ -70,7 +70,7 @@
   async function rest(path, opciones) {
     const r = await fetch(CFG.SUPABASE_URL + '/rest/v1/' + path, Object.assign({
       cache: 'no-store',
-      headers: { apikey: CFG.SUPABASE_KEY, Authorization: 'Bearer ' + CFG.SUPABASE_KEY }
+      headers: { apikey: CFG.SUPABASE_KEY, Authorization: 'Bearer ' + CFG.TOKEN }
     }, opciones || {}));
     if (!r.ok) throw new Error('Supabase ' + r.status + ': ' + (await r.text()).slice(0, 200));
     return r.json();
@@ -80,7 +80,7 @@
     return rest('rpc/' + fn, {
       method: 'POST',
       headers: {
-        apikey: CFG.SUPABASE_KEY, Authorization: 'Bearer ' + CFG.SUPABASE_KEY,
+        apikey: CFG.SUPABASE_KEY, Authorization: 'Bearer ' + CFG.TOKEN,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify(cuerpo)
@@ -1108,5 +1108,5 @@
     }
   }
 
-  document.addEventListener('DOMContentLoaded', init);
+  document.addEventListener('epp:inicio', init);
 })();

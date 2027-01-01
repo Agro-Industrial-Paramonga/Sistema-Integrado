@@ -99,7 +99,20 @@ Chart.register(ChartDataLabels);
 const SUPABASE_URL = 'https://bfwyedbiguytlrooiglj.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJmd3llZGJpZ3V5dGxyb29pZ2xqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk2Nzc5MzAsImV4cCI6MjEwNTI1MzkzMH0.5m5ZzlZ88FONEp1NDwhLXts3YToEk1AIA-AaCW-R6RQ';
 
-const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+// La gestión de usuarios y la migración de Relaciones Laborales son independientes.
+const gestionUsuariosHallazgos = true;
+const sesionNuevaRRLL = false;
+const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, gestionUsuariosHallazgos ? {
+    global: {
+        fetch(url, init = {}) {
+            const token = usuarioActual?.tokenHallazgos || usuarioRRLL?.tokenHallazgos;
+            if (!token || !String(url).startsWith(SUPABASE_URL + '/rest/v1/')) return fetch(url, init);
+            const headers = new Headers(init.headers);
+            headers.set('x-hallazgos', token);
+            return fetch(url, { ...init, headers });
+        }
+    }
+} : {});
 
 /* Base de notificaciones push (proyecto Supabase de Plan de Contingencia).
    Los dispositivos de los jefes se guardan ahí como "jefe:<DESC_SECCION>". */
@@ -289,8 +302,8 @@ async function cargarOpcionesLogin() {
     const { data, error } = await supabaseClient
         .from('gerencias_acceso')
         .select('gerencia_key')
-        .eq('es_admin', false)
-        .eq('es_gerente', true)
+        .neq('nombre', NOMBRE_RRLL)
+        .eq(gestionUsuariosHallazgos ? 'activo' : 'es_gerente', true)
         .not('gerencia_key', 'is', null)
         .not('gerencia_key', 'ilike', '%senati%');
     if (error) { console.error(error); return; }
@@ -299,7 +312,7 @@ async function cargarOpcionesLogin() {
     const sel = document.getElementById('login-gerencia');
     sel.innerHTML = '<option value="">Selecciona tu gerencia...</option>';
     gerencias.forEach(g => {
-        sel.innerHTML += `<option value="${g}">${embellecer(g)}</option>`;
+        sel.add(new Option(embellecer(g), g));
     });
 }
 
@@ -313,20 +326,22 @@ async function cargarPersonasDeGerencia(gerenciaKey) {
         return;
     }
 
-    const { data, error } = await supabaseClient
+    const consulta = supabaseClient
         .from('gerencias_acceso')
         .select('nombre, es_gerente')
         .eq('gerencia_key', gerenciaKey)
-        .eq('es_admin', false)
+        .neq('nombre', NOMBRE_RRLL)
         .order('es_gerente', { ascending: false })
         .order('nombre');
+    if (gestionUsuariosHallazgos) consulta.eq('activo', true);
+    const { data, error } = await consulta;
 
     if (error) { console.error(error); return; }
 
         selPersona.disabled = false;
     data.forEach(p => {
         // Eliminamos la distinción visual de "(Gerente)"
-        selPersona.innerHTML += `<option value="${p.nombre}">${p.nombre}</option>`;
+        selPersona.add(new Option(p.nombre, p.nombre));
     });
 }
 
@@ -350,7 +365,7 @@ async function intentarLogin() {
         return;
     }
 
-    if (data[0].es_admin) {
+    if (data[0].es_admin && !data[0].gerencia_key) {
         errorBox.textContent = 'Esta cuenta es de administrador. Usa el menú superior.';
         errorBox.classList.remove('hidden');
         return;
@@ -362,7 +377,7 @@ async function intentarLogin() {
         gerencia_key: data[0].gerencia_key,
         es_gerente:   data[0].es_gerente,
         desc_seccion: data[0].desc_seccion,
-        esAdmin:      false
+        esAdmin:      data[0].es_admin === true
     };
     localStorage.setItem('usuario', JSON.stringify(usuarioActual));
     sessionStorage.removeItem('usuario');
@@ -405,9 +420,9 @@ async function intentarLoginRRLL() {
         return;
     }
 
-    const { data, error } = await supabaseClient.rpc('validar_acceso', {
-        p_nombre: NOMBRE_RRLL, p_password: password
-    });
+    const { data, error } = sesionNuevaRRLL
+        ? await Cierres.autenticar(NOMBRE_RRLL, password)
+        : await supabaseClient.rpc('validar_acceso', { p_nombre: NOMBRE_RRLL, p_password: password });
 
     if (error || !data || data.length === 0) {
         errorBox.textContent = 'Contraseña incorrecta.';
@@ -415,7 +430,7 @@ async function intentarLoginRRLL() {
         return;
     }
 
-    usuarioRRLL = { nombre: NOMBRE_RRLL };
+    usuarioRRLL = { nombre: NOMBRE_RRLL, tokenHallazgos: data[0].tokenHallazgos };
     localStorage.setItem('usuarioRRLL', JSON.stringify(usuarioRRLL));
     sessionStorage.removeItem('usuarioRRLL');
     await iniciarPanelRRLL();
@@ -447,6 +462,20 @@ async function iniciarDashboard() {
     const fondo = document.querySelector('.fondo-animado');
     if (fondo) fondo.style.display = 'none';
 
+    if (gestionUsuariosHallazgos && puedeSubirExcel()) {
+        const usuarios = document.getElementById('admin-usuarios');
+        usuarios.classList.remove('hidden');
+        async function administrar(accion, datos = {}) {
+            const respuesta = await supabaseClient.rpc('h_usuarios', { accion, datos });
+            if (respuesta.error?.code === '42501') throw Error('Vuelve a iniciar sesión con una cuenta de administrador.');
+            if (respuesta.error) throw Error(respuesta.error.message);
+            return respuesta.data;
+        }
+        usuarios.onclick = () => abrirUsuarios({
+            hallazgos: true, cargar: () => administrar('listar'),
+            guardar: datos => administrar(datos.accion, datos)
+        });
+    }
     if (puedeSubirExcel()) {
         const panelExcel = document.getElementById('admin-excel-panel');
         if (panelExcel) panelExcel.classList.remove('hidden');
@@ -1482,6 +1511,14 @@ async function init() {
             // Permitir administradores o usuarios normales
             if (parsed && (parsed.esAdmin === true || parsed.gerencia_key !== undefined)) {
                 usuarioActual = parsed;
+                if (gestionUsuariosHallazgos) {
+                    const { data: perfil } = await supabaseClient.rpc('h_perfil').single();
+                    if (!perfil || perfil.nombre !== parsed.nombre || perfil.nombre === NOMBRE_RRLL) {
+                        usuarioActual = null;
+                        throw Error('Vuelve a iniciar sesión.');
+                    }
+                    usuarioActual = { ...perfil, esAdmin: perfil.es_admin, tokenHallazgos: parsed.tokenHallazgos };
+                }
                 sesionRestaurada = true;
                 await iniciarDashboard();
             } else {
@@ -1503,6 +1540,13 @@ async function init() {
             const parsedRRLL = JSON.parse(guardadoRRLL);
             if (parsedRRLL && parsedRRLL.nombre) {
                 usuarioRRLL = parsedRRLL;
+                if (sesionNuevaRRLL) {
+                    const { data: perfil } = await supabaseClient.rpc('h_perfil').single();
+                    if (perfil?.nombre !== NOMBRE_RRLL) {
+                        usuarioRRLL = null;
+                        throw Error('Vuelve a iniciar sesión.');
+                    }
+                }
                 await iniciarPanelRRLL();
             } else {
                 localStorage.removeItem('usuarioRRLL');
@@ -1608,7 +1652,7 @@ function prepararExcelHallazgos(hoja) {
 
 document.getElementById('btnSubirExcel').addEventListener('click', async () => {
     if (!puedeSubirExcel()) {
-        alert("⛔ No tienes permisos para subir el Excel. Solo Seguridad Industrial puede hacerlo.");
+        alert("⛔ Solo los administradores pueden subir el Excel.");
         return;
     }
 
@@ -1723,27 +1767,31 @@ function actualizarContadoresFotosEnTabla() {
     });
 }
 
-async function comprimirImagenHallazgo(file, maxWidth = 1400, calidad = 0.78) {
-    return new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onerror = () => resolve(file);
-        reader.onload = (e) => {
-            const img = new Image();
-            img.onerror = () => resolve(file);
-            img.onload = () => {
-                try {
-                    const canvas = document.createElement('canvas');
-                    const escala = Math.min(1, maxWidth / img.width);
-                    canvas.width  = Math.round(img.width  * escala);
-                    canvas.height = Math.round(img.height * escala);
-                    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-                    canvas.toBlob(b => resolve(b || file), 'image/jpeg', calidad);
-                } catch { resolve(file); }
-            };
-            img.src = e.target.result;
-        };
-        reader.readAsDataURL(file);
-    });
+async function comprimirImagenHallazgo(file, tipo = file.type === 'image/png' ? 'image/png' : 'image/jpeg') {
+    const url = URL.createObjectURL(file);
+    const canvas = document.createElement('canvas');
+    try {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        const ctx = canvas.getContext('2d');
+        if (tipo === 'image/jpeg') {
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+        ctx.drawImage(img, 0, 0);
+        const copia = await new Promise(resolve => canvas.toBlob(resolve, tipo, 0.82));
+        if (copia?.size && copia.type === tipo && (copia.size < file.size || file.type !== tipo)) {
+            return copia;
+        }
+        if (file.type === tipo) return file;
+        throw Error('No se pudo convertir la foto al formato de destino.');
+    } finally {
+        canvas.width = canvas.height = 0;
+        URL.revokeObjectURL(url);
+    }
 }
 
 function abrirModalFotosHallazgo(hallazgoId) {
@@ -1914,11 +1962,11 @@ async function subirArchivoFoto(file) {
 
     try {
         const blob = await comprimirImagenHallazgo(file);
-        const path = `${hallazgoId}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.jpg`;
+        const path = `${hallazgoId}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.${blob.type === 'image/png' ? 'png' : 'jpg'}`;
 
         const { error: errUp } = await supabaseClient.storage
             .from('hallazgos-fotos')
-            .upload(path, blob, { cacheControl: '31536000', upsert: false, contentType: 'image/jpeg' });
+            .upload(path, blob, { cacheControl: '31536000', upsert: false, contentType: blob.type });
         if (errUp) throw errUp;
 
         const esLaPrimera = contarFotosHallazgo(hallazgoId) === 0;
@@ -2911,11 +2959,11 @@ async function subirArchivoMedidaFoto(file) {
 
     try {
         const blob = await comprimirImagenHallazgo(file);
-        const path = `falta-${faltaId}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.jpg`;
+        const path = `falta-${faltaId}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.${blob.type === 'image/png' ? 'png' : 'jpg'}`;
 
         const { error: errUp } = await supabaseClient.storage
             .from('medidas-accion')
-            .upload(path, blob, { cacheControl: '31536000', upsert: false, contentType: 'image/jpeg' });
+            .upload(path, blob, { cacheControl: '31536000', upsert: false, contentType: blob.type });
         if (errUp) throw errUp;
 
         const { error: errIns } = await supabaseClient

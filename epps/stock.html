@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Control de Stock · Consumo de EPPs</title>
+  <link rel="icon" type="image/png" href="../plan-contingencia/assets/logo.png">
 <link rel="stylesheet" href="css/estilos.css?v=1.3.1">
 <style>
   .stock-tabla { width: 100%; border-collapse: separate; border-spacing: 0;
@@ -427,7 +428,7 @@
 }
 </style>
 </head>
-<body class="pagina-stock con-menu-lateral">
+<body style="visibility:hidden" class="pagina-stock con-menu-lateral">
 
 <details class="menu-lateral" open>
   <summary>Gestión de EPPs</summary>
@@ -587,10 +588,12 @@
   </div>
 </div>
 
-<script src="js/vendor/xlsx.full.min.js"></script>
+<script type="text/plain" data-modulo="js/vendor/xlsx.full.min.js"></script>
 <script src="js/config.js"></script>
-<script src="js/notificaciones-nav.js?v=1"></script>
-<script src="js/stock-carga.js?v=2"></script>
-<script src="js/stock.js?v=3.0.10"></script>
+<script type="text/plain" data-modulo="js/notificaciones-nav.js?v=accesos1"></script>
+<script type="text/plain" data-modulo="js/stock-carga.js?v=accesos1"></script>
+<script type="text/plain" data-modulo="js/stock.js?v=accesos1"></script>
+  <script src="../accesos.js?v=4"></script>
+  <script src="js/acceso.js?v=3"></script>
 </body>
 </html>

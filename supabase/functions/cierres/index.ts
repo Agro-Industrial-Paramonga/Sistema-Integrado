@@ -19,8 +19,7 @@ Deno.serve(async req => {
     const { accion, token, nombre, clave, filas, inicio, limite, codigo, rutas } = await req.json();
     if (accion === "sesion") {
       const { data, error } = await db.rpc("validar_acceso", { p_nombre: nombre, p_password: clave });
-      if (error || data?.length !== 1 || data[0].nombre === "Relaciones Laborales" ||
-          (data[0].es_admin && data[0].nombre !== "Seguridad Industrial")) {
+      if (error || data?.length !== 1) {
         return fallo("Acceso no autorizado");
       }
       await db.from("cierre_sesiones").delete().lt("vence", new Date().toISOString());
@@ -36,6 +35,7 @@ Deno.serve(async req => {
       await db.from("cierre_sesiones").delete().eq("token", token);
       return enviar({ ok: true });
     }
+    if (u.nombre === "Relaciones Laborales") return fallo("Acceso no autorizado");
     const hora = 3600000;
     if (Date.parse(u.vence) < Date.now() + 7 * hora) {
       await db.from("cierre_sesiones").update({ vence: new Date(Date.now() + 8 * hora).toISOString() })
@@ -65,7 +65,7 @@ Deno.serve(async req => {
       if (fotos.error) throw fotos.error;
       return enviar(fotos.data);
     }
-    if (!u.es_admin || u.nombre !== "Seguridad Industrial") return fallo("Se requiere acceso de Seguridad Industrial");
+    if (!u.es_admin) return fallo("Se requiere acceso de administrador");
     if (accion === "guardar" && Array.isArray(filas) && filas.length) {
       const { error } = await db.from("cierre_compromisos").upsert(filas, { onConflict: "codigo" });
       if (error) return fallo(error.code === "23503" ? "Falta un hallazgo. Actualiza el maestro primero." : error.message);

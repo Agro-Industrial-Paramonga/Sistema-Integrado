@@ -587,7 +587,7 @@
   }
 
   // Escuchadores de eventos globales para el modal
-  document.addEventListener('DOMContentLoaded', function() {
+  document.addEventListener('epp:inicio', function() {
     $('btn-ranking-secciones').addEventListener('click', abrirModalRanking);
     
     $('b-cerrar-ranking').addEventListener('click', function() {
@@ -623,5 +623,5 @@
     });
   });
   
-  document.addEventListener('DOMContentLoaded', init);
+  document.addEventListener('epp:inicio', init);
 })();

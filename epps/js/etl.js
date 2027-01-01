@@ -157,7 +157,7 @@ window.ETL = (function () {
           const resp = await fetch(window.EPP_CONFIG.SUPABASE_URL + '/rest/v1/vw_personas_maestro?select=*&limit=1000&offset=' + offset, {
             headers: {
               apikey: window.EPP_CONFIG.SUPABASE_KEY,
-              Authorization: 'Bearer ' + window.EPP_CONFIG.SUPABASE_KEY
+              Authorization: 'Bearer ' + window.EPP_CONFIG.TOKEN
             }
           });
           if (!resp.ok) break;

@@ -487,7 +487,7 @@
     document.querySelectorAll('.popover-epp').forEach(el => el.remove());
   }
 
-  document.addEventListener('DOMContentLoaded', function () {
+  document.addEventListener('epp:inicio', function () {
     $('b-cerrar').addEventListener('click', cerrarDetalle);
 
     document.addEventListener('keydown', function (e) {

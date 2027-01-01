@@ -18,7 +18,7 @@ window.DatosUniformes = (function () {
       cache: 'no-store',
       headers: {
         apikey: CFG.SUPABASE_KEY,
-        Authorization: 'Bearer ' + CFG.SUPABASE_KEY
+        Authorization: 'Bearer ' + CFG.TOKEN
       }
     });
     if (!r.ok) throw new Error('Supabase ' + r.status + ': ' + (await r.text()).slice(0, 180));
@@ -116,7 +116,7 @@ window.DatosUniformes = (function () {
       const url = CFG.SUPABASE_URL + '/rest/v1/uniformes_matriz';
       const headers = {
         'apikey': CFG.SUPABASE_KEY,
-        'Authorization': 'Bearer ' + CFG.SUPABASE_KEY,
+        'Authorization': 'Bearer ' + CFG.TOKEN,
         'Content-Type': 'application/json',
         'Prefer': 'resolution=merge-duplicates'
       };

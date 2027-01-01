@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Ingreso · EPPs y Uniformes</title>
+  <link rel="icon" type="image/png" href="../plan-contingencia/assets/logo.png">
+  <link rel="stylesheet" href="../plan-contingencia/style.css?v=28">
+  <link rel="stylesheet" href="../plan-contingencia/movil.css?v=3">
+  <style>
+    .login-bg {
+      min-height: 100dvh;
+      background: linear-gradient(135deg, rgba(7,20,14,.42), rgba(7,20,14,.56)),
+                  url('assets/fondoepps.jpg') center / cover no-repeat;
+    }
+    .login-card {margin:auto}
+    .login-input {font-size: 16px}
+    select.login-input {text-overflow:ellipsis}
+    .login-footer a {color:#0b6b44}
+    #login-error:not(:empty) {display:block}
+  </style>
+</head>
+<body>
+  <section id="screen-login" class="screen active">
+    <div class="login-bg">
+      <div class="login-card">
+        <div class="login-logo"><img src="../plan-contingencia/assets/logo.png" alt="AIP"></div>
+        <h1 class="login-title">EPPs y Uniformes</h1>
+        <p class="login-sub">Accede con tus credenciales de área</p>
+        <form id="login-form">
+          <label class="login-label" for="gerencia">GERENCIA</label>
+          <select id="gerencia" class="login-input login-gerencia-select" required><option value="">Selecciona tu gerencia</option></select>
+          <label class="login-label" for="usuario">USUARIO</label>
+          <select id="usuario" class="login-input" required disabled><option value="">Selecciona tu usuario</option></select>
+          <label class="login-label" for="clave">CONTRASEÑA</label>
+          <input type="password" id="clave" class="login-input" placeholder="••••••••" required autocomplete="current-password">
+          <div id="login-error" role="alert" class="login-error"></div>
+          <button type="submit" class="login-btn" disabled>Ingresar</button>
+        </form>
+        <p class="login-footer"><a href="../index.html">Volver al panel principal</a></p>
+      </div>
+    </div>
+  </section>
+  <script src="js/config.js"></script>
+  <script src="js/acceso.js?v=3"></script>
+</body>
+</html>

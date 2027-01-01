@@ -54,9 +54,9 @@ function norm(s) {
   return String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
 }
 
-async function getJson(url, key) {
+async function getJson(url, key, extra = {}) {
   const res = await fetch(url, {
-    headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: 'application/json' },
+    headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: 'application/json', ...extra },
   });
   if (!res.ok) throw new Error(`GET ${url} -> HTTP ${res.status}: ${await res.text()}`);
   return res.json();
@@ -120,7 +120,11 @@ async function main() {
   }
 
   // 1) Hallazgos abiertos de tipo acto inseguro
-  const hallazgos = await getJson(
+  const secreto = process.env.HALLAZGOS_RECORDATORIO;
+  const hallazgos = secreto ? await getJson(
+    HALLAZGOS_URL + '/rest/v1/rpc/h_actos_abiertos', HALLAZGOS_KEY,
+    { 'x-recordatorio': secreto }
+  ) : await getJson(
     `${HALLAZGOS_URL}/rest/v1/hallazgos?select=COD_HALLAZGO,DESC_SECCION,FECHA_ACONTECIMIENTO,ACONTECIMIENTO,descripcion_acto` +
       `&ESTADO=eq.Abierto&DESC_EVENTO=eq.${encodeURIComponent(EVENTO)}&order=DESC_SECCION`,
     HALLAZGOS_KEY
@@ -129,7 +133,8 @@ async function main() {
 
   // 2) Jefes por seccion
   const jefes = await getJson(
-    `${HALLAZGOS_URL}/rest/v1/gerencias_acceso?select=nombre,desc_seccion&es_gerente=eq.false&es_admin=eq.false&desc_seccion=not.is.null`,
+    `${HALLAZGOS_URL}/rest/v1/gerencias_acceso?select=nombre,desc_seccion&es_gerente=eq.false&es_admin=eq.false&desc_seccion=not.is.null` +
+      (secreto ? '&activo=eq.true' : ''),
     HALLAZGOS_KEY
   );
   const jefePorSeccion = new Map();

@@ -30,7 +30,7 @@ window.Datos = (function () {
       cache: 'no-store',
       headers: {
         apikey: CFG.SUPABASE_KEY,
-        Authorization: 'Bearer ' + CFG.SUPABASE_KEY
+        Authorization: 'Bearer ' + CFG.TOKEN
       }
     });
     if (!r.ok) throw new Error('Supabase ' + r.status + ': ' + (await r.text()).slice(0, 180));
@@ -55,7 +55,7 @@ window.Datos = (function () {
       headers: {
         'Content-Type': 'application/json',
         apikey: CFG.SUPABASE_KEY,
-        Authorization: 'Bearer ' + CFG.SUPABASE_KEY
+        Authorization: 'Bearer ' + CFG.TOKEN
       },
       body: JSON.stringify(body || {})
     });
@@ -179,7 +179,7 @@ window.Datos = (function () {
       const url = CFG.SUPABASE_URL + '/rest/v1/matriz_estandar';
       const headers = {
         'apikey': CFG.SUPABASE_KEY,
-        'Authorization': 'Bearer ' + CFG.SUPABASE_KEY,
+        'Authorization': 'Bearer ' + CFG.TOKEN,
         'Content-Type': 'application/json',
         'Prefer': 'resolution=merge-duplicates'
       };
@@ -265,7 +265,7 @@ window.Datos = (function () {
         method: 'POST',
         headers: {
           'apikey': CFG.SUPABASE_KEY,
-          'Authorization': 'Bearer ' + CFG.SUPABASE_KEY,
+          'Authorization': 'Bearer ' + CFG.TOKEN,
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({ p_material: material, p_clave: CFG.CLAVE_CARGA })
@@ -290,7 +290,7 @@ window.Datos = (function () {
     agregarEPP: async function (datos) {
       const headers = {
         'apikey': CFG.SUPABASE_KEY,
-        'Authorization': 'Bearer ' + CFG.SUPABASE_KEY,
+        'Authorization': 'Bearer ' + CFG.TOKEN,
         'Content-Type': 'application/json'
       };
 
@@ -332,7 +332,7 @@ window.Datos = (function () {
       const url = CFG.SUPABASE_URL + '/rest/v1/epp?material=eq.' + material;
       const headers = {
         'apikey': CFG.SUPABASE_KEY,
-        'Authorization': 'Bearer ' + CFG.SUPABASE_KEY,
+        'Authorization': 'Bearer ' + CFG.TOKEN,
         'Content-Type': 'application/json'
       };
       const r = await fetch(url, {
@@ -354,7 +354,7 @@ window.Datos = (function () {
         method: 'POST',
         headers: {
           'apikey': CFG.SUPABASE_KEY,
-          'Authorization': 'Bearer ' + CFG.SUPABASE_KEY,
+          'Authorization': 'Bearer ' + CFG.TOKEN,
           'Content-Type': 'application/json'
         }
       });

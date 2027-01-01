@@ -2,7 +2,7 @@ window.StockCarga = (function () {
   const cfg = window.EPP_CONFIG;
   const headers = {
     apikey: cfg.SUPABASE_KEY,
-    Authorization: 'Bearer ' + cfg.SUPABASE_KEY,
+    Authorization: 'Bearer ' + cfg.TOKEN,
     'Content-Type': 'application/json'
   };
 
