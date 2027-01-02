@@ -1250,20 +1250,20 @@ function renderTable(data) {
         row.setAttribute('data-index', misDatos.indexOf(item));
 
         // Columnas comunes (admin y público)
-        let html = `<td><strong>${item["N"] || "-"}</strong></td>`;
-        html += `<td>${item["TIPO"] || "-"}</td>`;
-        html += `<td>${item["CAP."] || "-"}</td>`;
-        html += `<td>${item["AREA RESPONSABLE"] || "-"}</td>`;
-        html += `<td>${ubicacionAsignada}</td>`;
-        html += `<td>${ubicacionActual}</td>`;
+        let html = `<td><button type="button" class="row-open" aria-label="Ver detalle del extintor ${item["N"] || "-"}"><strong>${item["N"] || "-"}</strong></button></td>`;
+        html += `<td><span class="cell-value">${item["TIPO"] || "-"}</span></td>`;
+        html += `<td><span class="cell-value">${item["CAP."] || "-"}</span></td>`;
+        html += `<td><span class="cell-value">${item["AREA RESPONSABLE"] || "-"}</span></td>`;
+        html += `<td><span class="cell-value">${ubicacionAsignada}</span></td>`;
+        html += `<td><span class="cell-value">${ubicacionActual}</span></td>`;
         html += `<td><span class="badge ${getBadgeClass(condicion)}">${escapeCondicion(condicion)}</span></td>`;
 
         // Columnas solo para admin
-        html += `<td>${garantiaReemplazo}</td>`;
+        html += `<td><span class="cell-value">${garantiaReemplazo}</span></td>`;
 
 if (isAdmin) {
     const estadoMostrar = estado || "";
-    html += `<td>${estadoMostrar ? `<span class="badge ${getEstadoBadgeClass(estado)}">${estado}</span>` : ""}</td>`;
+    html += `<td>${estadoMostrar ? `<span class="cell-value badge ${getEstadoBadgeClass(estado)}">${estado}</span>` : ""}</td>`;
 }
 
         row.innerHTML = html;
@@ -1593,7 +1593,7 @@ if (isAdmin) {
                 botonesAccion += `<button class="btn btn-success" onclick="finalizarGarantia(${currentItemIndex})"><i class="fas fa-check-circle"></i> Finalizar Garantía</button>`;
             }
         }
-        botonesAccion += `<button class="btn" style="background:#7c3aed;color:white;" onclick="abrirEditor(${currentItemIndex})"><i class="fas fa-edit"></i> Editar registro</button>`;
+        botonesAccion += `<button class="btn" style="background:#15803d;color:white;" onclick="abrirEditor(${currentItemIndex})"><i class="fas fa-edit"></i> Editar registro</button>`;
     }
 }
 botonesAccion += `<button class="btn btn-secondary" onclick="closeModal()">Cerrar</button>`;

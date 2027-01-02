@@ -6,31 +6,31 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Inventario Interno - EXTINTORES</title>
     <link rel="icon" type="image/png" href="assets/2022-04-05T18-24-22-534ZNUEVO_LOGOTIPO_AIP_2020.png">
-    <!-- Google Fonts + Font Awesome -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+    <!-- Iconos de la interfaz -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
     <!-- CSS externo -->
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<header class="header-container" style="background: #ffffff; border-bottom: 1px solid #e5e7eb; padding: 16px 32px; display: flex; justify-content: space-between; align-items: center; box-shadow: none; border-radius: 0;">
+<header class="header-container">
     
     <!-- Logo e Identidad -->
-    <div style="display: flex; align-items: center; gap: 12px;">
-        <img src="assets/2022-04-05T18-24-22-534ZNUEVO_LOGOTIPO_AIP_2020.png" alt="Logo AIP" style="height: 40px; filter: none;">
-        <h2 style="color: #0f172a; font-size: 1.2rem; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 8px;">
+    <div class="header-brand">
+        <img class="logo-empresa" src="assets/2022-04-05T18-24-22-534ZNUEVO_LOGOTIPO_AIP_2020.png" alt="Logo AIP">
+        <h2 class="header-title">
             <i class="fas fa-fire-extinguisher" style="color: #16a34a;"></i> Gestión de Extintores
         </h2>
     </div>
 
     <!-- Acciones de Usuario -->
-    <div style="display: flex; align-items: center; gap: 16px;">
+    <div class="header-actions">
         
         <!-- Botones secundarios (Ocultos para público) -->
-        <button class="btn btn-secondary" id="btnObservaciones" onclick="verObservacionesGenerales();" style="display: none; background: transparent; border: none; color: #64748b;">
+        <button class="btn btn-secondary" id="btnObservaciones" onclick="verObservacionesGenerales();" style="display: none;">
             <i class="fas fa-clipboard-list"></i> Observaciones
         </button>
         
@@ -38,7 +38,7 @@
             <i class="fas fa-history"></i> Historial
         </button>
         <!-- Botón de Login -->
-        <button class="btn btn-primary" id="btnLogin" onclick="activarAdmin();" style="background: #f1f5f9; color: #0f172a; border-radius: 20px; padding: 8px 16px;">
+        <button class="btn btn-secondary" id="btnLogin" onclick="activarAdmin();">
             <i class="fas fa-user-circle"></i> Ingresar
         </button>
     </div>
@@ -46,16 +46,16 @@
 
 <div class="container">
         <!-- Título y Acciones Principales -->
-    <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 24px; flex-wrap: wrap; gap: 16px;">
+    <div class="page-heading">
         <div>
-            <h1 style="margin: 0; font-size: 1.8rem; font-weight: 800; color: #0f172a; letter-spacing: -0.02em;">Inventario de extintores</h1>
-            <p style="margin: 4px 0 0; color: #64748b; font-size: 0.95rem;">Control y seguimiento de equipos</p>
+            <h1 class="page-title">Inventario de extintores</h1>
+            <p class="page-description">Control y seguimiento de equipos</p>
         </div>
-        <div style="display: flex; gap: 12px;">
-            <button id="btnAgregarExtintor" class="btn btn-success" onclick="abrirAgregarExtintor()" style="display: none; background: #16a34a; color: white; border: none; padding: 10px 20px; border-radius: 10px; font-weight: 600;">
+        <div class="page-actions">
+            <button id="btnAgregarExtintor" class="btn btn-success" onclick="abrirAgregarExtintor()" style="display: none;">
                 <i class="fas fa-plus"></i> Agregar extintor
             </button>
-            <button id="btnExportar" class="btn btn-secondary" onclick="exportarExcel()" style="display: none; background: white; border: 1px solid #cbd5e1; color: #334155; padding: 10px 20px; border-radius: 10px; font-weight: 600;">
+            <button id="btnExportar" class="btn btn-secondary" onclick="exportarExcel()" style="display: none;">
                 <i class="fas fa-file-excel"></i> Exportar
             </button>
         </div>
@@ -64,7 +64,7 @@
     <div class="kpi-grid">
         <!-- Tarjeta Total -->
         <div class="kpi-card">
-            <div class="kpi-icon" style="background: #f0fdf4; color: #16a34a;">
+            <div class="kpi-icon" style="color: #16a34a;">
                 <i class="fas fa-fire-extinguisher"></i>
             </div>
             <div>
@@ -74,7 +74,7 @@
         </div>
 
         <!-- Tarjeta Vigentes -->
-        <div class="kpi-card" onclick="filtrarPorKPI('vigente')" style="cursor: pointer;">
+        <button type="button" class="kpi-card kpi-card-action" onclick="filtrarPorKPI('vigente')">
             <div class="kpi-icon" style="background: #f0fdf4; color: #16a34a;">
                 <i class="fas fa-check-circle"></i>
             </div>
@@ -82,29 +82,29 @@
                 <p class="kpi-title">Vigentes</p>
                 <h3 class="kpi-value" id="kpi-vigentes" style="color: #16a34a;">0</h3>
             </div>
-        </div>
+        </button>
         
         <!-- Tarjeta Por Vencer -->
-        <div class="kpi-card" onclick="filtrarPorKPI('por_vencer')" style="cursor: pointer;">
-            <div class="kpi-icon" style="background: #fffbeb; color: #d97706;">
+        <button type="button" class="kpi-card kpi-card-action" onclick="filtrarPorKPI('por_vencer')">
+            <div class="kpi-icon" style="color: #b45309;">
                 <i class="fas fa-clock"></i>
             </div>
             <div>
                 <p class="kpi-title">Por vencer</p>
                 <h3 class="kpi-value" id="kpi-por-vencer" style="color: #d97706;">0</h3>
             </div>
-        </div>
+        </button>
         
         <!-- Tarjeta Vencidos -->
-        <div class="kpi-card" onclick="filtrarPorKPI('vencido')" style="cursor: pointer;">
-            <div class="kpi-icon" style="background: #fef2f2; color: #dc2626;">
+        <button type="button" class="kpi-card kpi-card-action" onclick="filtrarPorKPI('vencido')">
+            <div class="kpi-icon" style="color: #b91c1c;">
                 <i class="fas fa-exclamation-circle"></i>
             </div>
             <div>
                 <p class="kpi-title">Vencidos</p>
                 <h3 class="kpi-value" id="kpi-vencidos" style="color: #dc2626;">0</h3>
             </div>
-        </div>
+        </button>
     </div>
      <!-- Pestañas de Estado -->
     <div class="tabs-container" id="main-tabs">
@@ -133,7 +133,7 @@
                 <div class="filters-grid">
             <!-- Fila 1 -->
             <div class="filter-group" id="filter-group-area">
-                <label><i class="fas fa-user"></i> Área Responsable</label>
+                <label for="area-filter"><i class="fas fa-user" aria-hidden="true"></i> Área Responsable</label>
                 <div class="autocomplete-wrap" id="area-autocomplete-wrap">
                     <input id="area-filter" type="text" placeholder="Buscar área..." autocomplete="off">
                     <button type="button" class="autocomplete-clear" id="area-clear" aria-label="Limpiar"><i class="fas fa-times"></i></button>
@@ -141,16 +141,16 @@
                 </div>
             </div>
             <div class="filter-group" id="filter-group-numero">
-                <label><i class="fas fa-hashtag"></i> N° de extintor</label>
+                <label for="numero-filter"><i class="fas fa-hashtag" aria-hidden="true"></i> N° de extintor</label>
                 <input id="numero-filter" type="search" placeholder="Buscar por número...">
             </div>
             <div class="filter-group" id="filter-group-serie">
-                <label><i class="fas fa-barcode"></i> N° de Serie</label>
+                <label for="serie-filter"><i class="fas fa-barcode" aria-hidden="true"></i> N° de Serie</label>
                 <input id="serie-filter" type="search" placeholder="Buscar por serie...">
             </div>
             <div class="filter-group date-filter-wrap" id="filter-group-vencimiento">
-                <label><i class="fas fa-calendar-alt"></i> Vencimiento</label>
-                <button id="date-trigger" class="date-trigger" type="button" aria-expanded="false">
+                <span id="vencimiento-filter-label" class="filter-label"><i class="fas fa-calendar-alt" aria-hidden="true"></i> Vencimiento</span>
+                <button id="date-trigger" class="date-trigger" type="button" aria-labelledby="vencimiento-filter-label date-label" aria-expanded="false">
                     <span style="display:flex; align-items:center; gap:8px; overflow:hidden;">
                         <span id="date-label" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Rango de vencimiento</span>
                     </span>
@@ -175,7 +175,7 @@
             
             <!-- Filtro de Tipo -->
 <div class="filter-group">
-    <label><i class="fas fa-fire"></i> Tipo de extintor</label>
+    <label for="tipo-filter"><i class="fas fa-fire" aria-hidden="true"></i> Tipo de extintor</label>
     <select id="tipo-filter">
         <option value="">Todos los tipos</option>
         <!-- Las opciones se llenarán dinámicamente con JS -->
@@ -184,14 +184,14 @@
 
 <!-- Filtro de Capacidad -->
 <div class="filter-group">
-    <label><i class="fas fa-weight-hanging"></i> Capacidad</label>
+    <label for="capacidad-filter"><i class="fas fa-weight-hanging" aria-hidden="true"></i> Capacidad</label>
     <select id="capacidad-filter">
         <option value="">Cualquier capacidad</option>
         <!-- Las opciones se llenarán dinámicamente con JS -->
     </select>
 </div>
              <div class="filter-group" id="filter-group-condicion">
-                <label><i class="fas fa-tag"></i> Condición</label>
+                <label for="condicion-filter"><i class="fas fa-tag" aria-hidden="true"></i> Condición</label>
                 <select id="condicion-filter"></select>
             </div>
         </div>
@@ -199,9 +199,7 @@
 
     <div class="counter" id="counter-display">Mostrando <strong>0</strong> de <strong>0</strong> extintores</div>
 
-    <div id="garantia-alert" style="display:none; background:linear-gradient(135deg,#fef3c7,#fde68a);
-         border-left:4px solid #f59e0b; padding:12px 18px; border-radius:12px; margin-bottom:16px;
-         align-items:center; gap:12px; flex-wrap:wrap;">
+    <div id="garantia-alert" style="display:none; align-items:center; gap:12px; flex-wrap:wrap;">
         <i class="fas fa-hourglass-half" style="color:#b45309; font-size:1.3rem;"></i>
         <div style="flex:1; min-width:200px;">
             <strong style="color:#78350f;">Extintores pendientes al almacén</strong>
